@@ -1,0 +1,35 @@
+# Console federation, the MEMBER side (design/48-console-federation-and-multi-host.md §6,
+# docs/guide/federate-deployments.md): a console in another jurisdiction may show this stack's
+# operational data (health, versions, capacity, releases, alerts, aggregate metrics), never its
+# players. Layered over deploy/compose.yaml by naming it in deploy/.env:
+#
+#     OTOMO_COMPOSE_FILES=federation/compose.member.yaml
+#     GATEWAY_DEV_FEDERATION_BIND=203.0.113.20    # the address the console reaches this stack on
+#
+# after deploy/federation/enrol-member.sh has enrolled this stack with the console. gateway_dev gets a
+# second listener, mutual TLS, for that one console; admin-auth mints the short-lived token each of
+# the console's requests is carried with. Nothing else changes: the public listener, the staff
+# accounts and every other service are as they were.
+
+services:
+  admin-auth:
+    environment:
+      ADMIN_AUTH_FEDERATION_MINT_KEY_FILE: /run/secrets/federation/mint/mint.key
+    volumes:
+      - ./secrets/federation/mint:/run/secrets/federation/mint:ro
+
+  gateway_dev:
+    environment:
+      GATEWAY_DEV_FEDERATION_LISTEN_ADDR: ":8443"
+      GATEWAY_DEV_FEDERATION_MEMBER_DIR: /run/secrets/federation/member
+      GATEWAY_DEV_FEDERATION_MINT_URL: http://admin-auth:9090/internal/federation/token
+      GATEWAY_DEV_FEDERATION_MINT_KEY_FILE: /run/secrets/federation/mint/mint.key
+      # The highest role the console's staff act with here: viewer or live_ops, never admin.
+      GATEWAY_DEV_FEDERATION_MAX_ROLE: ${GATEWAY_DEV_FEDERATION_MAX_ROLE:-viewer}
+      # The console's address, as CIDRs; others are closed before TLS. Empty: any (the certificate decides).
+      GATEWAY_DEV_FEDERATION_ALLOW_FROM: ${GATEWAY_DEV_FEDERATION_ALLOW_FROM:-}
+    volumes:
+      - ./secrets/federation/member:/run/secrets/federation/member:ro
+      - ./secrets/federation/mint:/run/secrets/federation/mint:ro
+    ports:
+      - "${GATEWAY_DEV_FEDERATION_BIND:?GATEWAY_DEV_FEDERATION_BIND is the address the console reaches this stack on}:${GATEWAY_DEV_FEDERATION_PORT:-8443}:8443"

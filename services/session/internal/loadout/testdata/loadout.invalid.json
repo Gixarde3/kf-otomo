@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "revision": 3,
+  "identity": {
+    "name": "Mira",
+    "archetype": "ranger"
+  },
+  "slots": [
+    "short_bow",
+    "dagger"
+  ],
+  "stats": {
+    "health": 120,
+    "stamina": 80.5
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "$schema": "../../../gatepolicy/modmanifest/module.schema.json",
+  "manifest_version": 1,
+  "name": "telemetry",
+  "version": "1.0.0",
+  "description": "Telemetry and crash reporting (design/36): the event batch and the crash upload. Exact paths and one method each, so nothing else under /api/player/telemetry/ is reachable; the body caps are the edge's own, a little above the service's.",
+  "otomo": ">=1.0.0 <2.0.0",
+  "routes": [
+    {"method": "POST", "path": "/api/player/telemetry/batch", "upstream": "telemetry", "class": "telemetry.write", "issuer": "player", "rate_limit": "telemetry", "max_body": 131072},
+    {"method": "POST", "path": "/api/player/telemetry/crash", "upstream": "telemetry", "class": "diagnostics.upload", "issuer": "player", "rate_limit": "telemetry", "max_body": 524288}
+  ]
+}

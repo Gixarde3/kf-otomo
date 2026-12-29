@@ -1,0 +1,158 @@
+{
+ "about": [
+  "Experiment assignment vectors (design/37-experiments.md section 5): (salt, player id) -> bucket.",
+  "bucket = HMAC-SHA256(key = UTF-8 bytes of salt, message = UTF-8 bytes of player id); take the first 8 bytes of the MAC as an unsigned 64-bit big-endian integer; bucket = that integer mod 10000.",
+  "Strings are used exactly as stored: no Unicode normalisation, trimming or case folding (two of the vectors differ only by that).",
+  "variants: weights in declaration order own consecutive bucket ranges [0, w1), [w1, w1+w2), ...; a bucket at or past the sum of the weights is in no variant (index -1).",
+  "Regenerate with: go test ./internal/experiment -run TestAssignmentVectors -update (from services/config)."
+ ],
+ "buckets": [
+  {
+   "salt": "exp-salt-0001",
+   "player_id": "00000000-0000-0000-0000-000000000000",
+   "hmac_sha256": "c81de6f5c44726dc52e42d7b2dbdad5f8608ba05ee5a7387ece34dbf7d109ec3",
+   "first8_be_uint64": "14419935525144569564",
+   "bucket": 9564
+  },
+  {
+   "salt": "exp-salt-0001",
+   "player_id": "8d6f1c9e-3b2a-4c1d-9e7f-5a4b3c2d1e0f",
+   "hmac_sha256": "824c0ca5d1672e64c205561bf91f687d9999f937d9817a3d6fc6adbb4d862233",
+   "first8_be_uint64": "9388893229482978916",
+   "bucket": 8916
+  },
+  {
+   "salt": "exp-salt-0001",
+   "player_id": "player-1",
+   "hmac_sha256": "3f753cb6cd1676d1d5694afe7a7ad98ef0880b01c39be09b27c3e1eaeeabd83c",
+   "first8_be_uint64": "4572627752487122641",
+   "bucket": 2641
+  },
+  {
+   "salt": "exp-salt-0001",
+   "player_id": "player-2",
+   "hmac_sha256": "ab26b22fbf10c3dde357869c78b07aed4dc67ca5751afb0281146c1a27f61688",
+   "first8_be_uint64": "12332740547739435997",
+   "bucket": 5997
+  },
+  {
+   "salt": "exp-salt-0002",
+   "player_id": "player-1",
+   "hmac_sha256": "1d8b4e5f85190c6e9c9f590e75c300780cb2963153e4d3e2b70ab1cb7d97d85c",
+   "first8_be_uint64": "2128881421024562286",
+   "bucket": 2286
+  },
+  {
+   "salt": "onboarding_v2_2026",
+   "player_id": "f47ac10b-58cc-4372-a567-0e02b2c3d479",
+   "hmac_sha256": "51e629cb0a8fd9acf672b297cee5fd3a6d431cdfa0b10a283c0e9753d70ac4b1",
+   "first8_be_uint64": "5901450313747913132",
+   "bucket": 3132
+  },
+  {
+   "salt": "onboarding_v2_2026",
+   "player_id": "F47AC10B-58CC-4372-A567-0E02B2C3D479",
+   "hmac_sha256": "ec09f6e33360678a8adc172ea122a35694cea30c5388749647d1fdbf212cb127",
+   "first8_be_uint64": "17008396923421353866",
+   "bucket": 3866
+  },
+  {
+   "salt": "onboarding_v2_2026",
+   "player_id": "",
+   "hmac_sha256": "8f17cea9c09962abd64a31c1b7f514a72d3fb5167b401fa922b35aad719d8d98",
+   "first8_be_uint64": "10310937100364112555",
+   "bucket": 2555
+  },
+  {
+   "salt": "salt with spaces ",
+   "player_id": "player-1",
+   "hmac_sha256": "a5a448482546a50bac14a21432339b8a6719f68f2b06b46ba0bb35b81d7f8333",
+   "first8_be_uint64": "11935744387138888971",
+   "bucket": 8971
+  },
+  {
+   "salt": "ソルト-日本語-salt",
+   "player_id": "プレイヤー-42",
+   "hmac_sha256": "a6d8e1b827a184469e9517f39c98c02d2fab8ae8b724add2f99fe2d8f0fd7371",
+   "first8_be_uint64": "12022607386320667718",
+   "bucket": 7718
+  },
+  {
+   "salt": "emoji-salt-🎲",
+   "player_id": "café",
+   "hmac_sha256": "e7d9c3bf88968c3d2b0944423a24e7dc0ac948a5156e3dfe96c5e2148bf7ea74",
+   "first8_be_uint64": "16706599520105303101",
+   "bucket": 3101
+  },
+  {
+   "salt": "emoji-salt-🎲",
+   "player_id": "café",
+   "hmac_sha256": "d1e1467ba1494a17b830ac1bb4e8bc969b05531385385c996c7e5484773cf527",
+   "first8_be_uint64": "15123446520487692823",
+   "bucket": 2823
+  },
+  {
+   "salt": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+   "player_id": "a-player-id-longer-than-the-sha256-block-size-of-sixty-four-bytes-0123456789",
+   "hmac_sha256": "1ddcf1baab49cdb98c253998e2932ea418c32e77c0168a0f231a9fcc3b140ea7",
+   "first8_be_uint64": "2151860506016206265",
+   "bucket": 6265
+  }
+ ],
+ "variants": [
+  {
+   "weights": [
+    5000,
+    5000
+   ],
+   "variant_index_by_bucket": {
+    "0": 0,
+    "4999": 0,
+    "5000": 1,
+    "9999": 1
+   }
+  },
+  {
+   "weights": [
+    3334,
+    3333,
+    3333
+   ],
+   "variant_index_by_bucket": {
+    "0": 0,
+    "3333": 0,
+    "3334": 1,
+    "6666": 1,
+    "6667": 2,
+    "9999": 2
+   }
+  },
+  {
+   "weights": [
+    100,
+    100
+   ],
+   "variant_index_by_bucket": {
+    "0": 0,
+    "100": 1,
+    "199": 1,
+    "200": -1,
+    "99": 0,
+    "9999": -1
+   }
+  },
+  {
+   "weights": [
+    0,
+    9000,
+    1000
+   ],
+   "variant_index_by_bucket": {
+    "0": 1,
+    "8999": 1,
+    "9000": 2,
+    "9999": 2
+   }
+  }
+ ]
+}

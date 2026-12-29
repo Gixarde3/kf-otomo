@@ -1,0 +1,16 @@
+apiVersion: v2
+name: otomo
+description: >-
+  PREVIEW. otomo's services on Kubernetes, from the same published images and the same
+  configuration as deploy/compose.yaml. Postgres and Valkey are not part of the chart.
+  Whether Kubernetes is a supported way to run otomo 1.0 is not decided; see
+  docs/guide/helm-preview.md.
+type: application
+# The chart's own version. appVersion is the otomo release whose images it installs by default
+# (global.imageTag overrides it).
+version: 0.1.0-preview
+appVersion: "v1.0.0"
+kubeVersion: ">=1.27.0-0"
+keywords: [otomo, games, backend]
+annotations:
+  otomo.dev/status: preview

@@ -1,0 +1,22 @@
+{
+  "allowed_models": ["your-model-name"],
+  "features": {
+    "chat_translation": {
+      "enabled": false,
+      "model": "your-model-name",
+      "daily": { "requests": 20000, "tokens": 20000000 },
+      "max_output_tokens": 1024
+    },
+    "localization_draft": {
+      "enabled": false,
+      "model": "your-model-name",
+      "daily": { "requests": 200, "tokens": 2000000 },
+      "max_output_tokens": 8000
+    }
+  },
+  "staff_daily": {
+    "viewer": { "requests": 0, "tokens": 0 },
+    "live_ops": { "requests": 50, "tokens": 500000 },
+    "admin": { "requests": 100, "tokens": 1000000 }
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "0a7e0000-0000-4000-8000-000000000001": {
+    "events": [
+      {
+        "at": "2026-11-04T09:58:12Z",
+        "kind": "match_started",
+        "detail": {
+          "party_id": "pty-01",
+          "match_id": "m-7f31"
+        }
+      },
+      {
+        "at": "2026-11-04T09:57:50Z",
+        "kind": "presence_changed",
+        "detail": {
+          "status": "in_game"
+        }
+      },
+      {
+        "at": "2026-11-04T09:55:02Z",
+        "kind": "loadout_changed",
+        "detail": {}
+      },
+      {
+        "at": "2026-11-04T09:52:30Z",
+        "kind": "matched",
+        "detail": {
+          "match_id": "m-7f31"
+        }
+      },
+      {
+        "at": "2026-11-04T09:50:11Z",
+        "kind": "presence_changed",
+        "detail": {
+          "status": "online"
+        }
+      }
+    ],
+    "next_cursor": null
+  }
+}

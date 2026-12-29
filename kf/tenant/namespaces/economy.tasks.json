@@ -1,0 +1,1581 @@
+{
+  "facts": {
+    "battle.result": {
+      "fields": {
+        "rule_type": "integer",
+        "kicker_id": "integer",
+        "queue": "text",
+        "credited": "boolean",
+        "credit_reason": "text",
+        "outcome": "text",
+        "won": "boolean",
+        "flagged": "boolean",
+        "mvp": "boolean",
+        "rank_rule": "integer",
+        "rank_after": "integer",
+        "kills": "integer",
+        "deaths": "integer",
+        "crystals_collected": "integer",
+        "guardian_released_crystals": "integer",
+        "crystals_released": "integer",
+        "flag_goals": "integer",
+        "flag_drops": "integer",
+        "ball_goals": "integer",
+        "ball_drops": "integer",
+        "moving_distance": "integer"
+      }
+    },
+    "item.upgraded": {
+      "fields": {
+        "item": "text",
+        "level": "integer"
+      }
+    },
+    "like.received": {
+      "fields": {
+        "battle": "text"
+      }
+    },
+    "login.day": {
+      "fields": {
+        "day": "text"
+      }
+    },
+    "registration.completed": {
+      "fields": {}
+    }
+  },
+  "tracks": [
+    {
+      "id": "mission.daily.play",
+      "term": {
+        "kind": "daily",
+        "reset_hour": 4
+      },
+      "steps": [
+        {
+          "class": "mission.daily.play.3",
+          "target": 3
+        }
+      ],
+      "counter": "battle.play"
+    },
+    {
+      "id": "mission.daily.win",
+      "term": {
+        "kind": "daily",
+        "reset_hour": 4
+      },
+      "steps": [
+        {
+          "class": "mission.daily.win.1",
+          "target": 1
+        }
+      ],
+      "counter": "battle.win"
+    },
+    {
+      "id": "mission.daily.mvp",
+      "term": {
+        "kind": "daily",
+        "reset_hour": 4
+      },
+      "steps": [
+        {
+          "class": "mission.daily.mvp.1",
+          "target": 1
+        }
+      ],
+      "counter": "battle.mvp"
+    },
+    {
+      "id": "mission.daily.kill",
+      "term": {
+        "kind": "daily",
+        "reset_hour": 4
+      },
+      "steps": [
+        {
+          "class": "mission.daily.kill.10",
+          "target": 10
+        }
+      ],
+      "counter": "battle.kill"
+    },
+    {
+      "id": "mission.lifetime.win",
+      "term": {
+        "kind": "lifetime"
+      },
+      "steps": [
+        {
+          "class": "mission.lifetime.win.10",
+          "target": 10
+        },
+        {
+          "class": "mission.lifetime.win.50",
+          "target": 50
+        },
+        {
+          "class": "mission.lifetime.win.100",
+          "target": 100
+        }
+      ],
+      "counter": "battle.win"
+    },
+    {
+      "id": "mission.lifetime.play",
+      "term": {
+        "kind": "lifetime"
+      },
+      "steps": [
+        {
+          "class": "mission.lifetime.play.100",
+          "target": 100
+        }
+      ],
+      "counter": "battle.play"
+    },
+    {
+      "id": "badge.disc_upgrades",
+      "on": "item.upgraded",
+      "auto_claim": true,
+      "measure": {
+        "count": 1
+      },
+      "term": {
+        "kind": "lifetime"
+      },
+      "steps": [
+        {
+          "target": 30,
+          "class": "badge.6012801"
+        },
+        {
+          "target": 50,
+          "class": "badge.6012802"
+        },
+        {
+          "target": 100,
+          "class": "badge.6012803"
+        },
+        {
+          "target": 300,
+          "class": "badge.6012804"
+        },
+        {
+          "target": 500,
+          "class": "badge.6012805"
+        }
+      ]
+    },
+    {
+      "id": "badge.kicker_wins.1",
+      "on": "battle.result",
+      "auto_claim": true,
+      "when": {
+        "all": [
+          {
+            "field": "credited",
+            "eq": true
+          },
+          {
+            "field": "won",
+            "eq": true
+          },
+          {
+            "field": "kicker_id",
+            "eq": 1
+          }
+        ]
+      },
+      "measure": {
+        "count": 1
+      },
+      "term": {
+        "kind": "lifetime"
+      },
+      "steps": [
+        {
+          "target": 3,
+          "class": "badge.6011501"
+        },
+        {
+          "target": 10,
+          "class": "badge.6011502"
+        },
+        {
+          "target": 100,
+          "class": "badge.6011503"
+        },
+        {
+          "target": 500,
+          "class": "badge.6011504"
+        },
+        {
+          "target": 1000,
+          "class": "badge.6011505"
+        }
+      ]
+    },
+    {
+      "id": "badge.kicker_wins.10",
+      "on": "battle.result",
+      "auto_claim": true,
+      "when": {
+        "all": [
+          {
+            "field": "credited",
+            "eq": true
+          },
+          {
+            "field": "won",
+            "eq": true
+          },
+          {
+            "field": "kicker_id",
+            "eq": 10
+          }
+        ]
+      },
+      "measure": {
+        "count": 1
+      },
+      "term": {
+        "kind": "lifetime"
+      },
+      "steps": [
+        {
+          "target": 3,
+          "class": "badge.6012401"
+        },
+        {
+          "target": 10,
+          "class": "badge.6012402"
+        },
+        {
+          "target": 100,
+          "class": "badge.6012403"
+        },
+        {
+          "target": 500,
+          "class": "badge.6012404"
+        },
+        {
+          "target": 1000,
+          "class": "badge.6012405"
+        }
+      ]
+    },
+    {
+      "id": "badge.kicker_wins.11",
+      "on": "battle.result",
+      "auto_claim": true,
+      "when": {
+        "all": [
+          {
+            "field": "credited",
+            "eq": true
+          },
+          {
+            "field": "won",
+            "eq": true
+          },
+          {
+            "field": "kicker_id",
+            "eq": 11
+          }
+        ]
+      },
+      "measure": {
+        "count": 1
+      },
+      "term": {
+        "kind": "lifetime"
+      },
+      "steps": [
+        {
+          "target": 3,
+          "class": "badge.6012601"
+        },
+        {
+          "target": 10,
+          "class": "badge.6012602"
+        },
+        {
+          "target": 1000,
+          "class": "badge.6012605"
+        }
+      ]
+    },
+    {
+      "id": "badge.kicker_wins.12",
+      "on": "battle.result",
+      "auto_claim": true,
+      "when": {
+        "all": [
+          {
+            "field": "credited",
+            "eq": true
+          },
+          {
+            "field": "won",
+            "eq": true
+          },
+          {
+            "field": "kicker_id",
+            "eq": 12
+          }
+        ]
+      },
+      "measure": {
+        "count": 1
+      },
+      "term": {
+        "kind": "lifetime"
+      },
+      "steps": [
+        {
+          "target": 3,
+          "class": "badge.6012701"
+        },
+        {
+          "target": 10,
+          "class": "badge.6012702"
+        },
+        {
+          "target": 100,
+          "class": "badge.6012703"
+        },
+        {
+          "target": 500,
+          "class": "badge.6012704"
+        },
+        {
+          "target": 1000,
+          "class": "badge.6012705"
+        }
+      ]
+    },
+    {
+      "id": "badge.kicker_wins.13",
+      "on": "battle.result",
+      "auto_claim": true,
+      "when": {
+        "all": [
+          {
+            "field": "credited",
+            "eq": true
+          },
+          {
+            "field": "won",
+            "eq": true
+          },
+          {
+            "field": "kicker_id",
+            "eq": 13
+          }
+        ]
+      },
+      "measure": {
+        "count": 1
+      },
+      "term": {
+        "kind": "lifetime"
+      },
+      "steps": [
+        {
+          "target": 3,
+          "class": "badge.6014001"
+        },
+        {
+          "target": 10,
+          "class": "badge.6014002"
+        },
+        {
+          "target": 100,
+          "class": "badge.6014003"
+        },
+        {
+          "target": 500,
+          "class": "badge.6014004"
+        },
+        {
+          "target": 1000,
+          "class": "badge.6014005"
+        }
+      ]
+    },
+    {
+      "id": "badge.kicker_wins.14",
+      "on": "battle.result",
+      "auto_claim": true,
+      "when": {
+        "all": [
+          {
+            "field": "credited",
+            "eq": true
+          },
+          {
+            "field": "won",
+            "eq": true
+          },
+          {
+            "field": "kicker_id",
+            "eq": 14
+          }
+        ]
+      },
+      "measure": {
+        "count": 1
+      },
+      "term": {
+        "kind": "lifetime"
+      },
+      "steps": [
+        {
+          "target": 3,
+          "class": "badge.6015601"
+        },
+        {
+          "target": 10,
+          "class": "badge.6015602"
+        },
+        {
+          "target": 100,
+          "class": "badge.6015603"
+        },
+        {
+          "target": 500,
+          "class": "badge.6015604"
+        },
+        {
+          "target": 1000,
+          "class": "badge.6015605"
+        }
+      ]
+    },
+    {
+      "id": "badge.kicker_wins.2",
+      "on": "battle.result",
+      "auto_claim": true,
+      "when": {
+        "all": [
+          {
+            "field": "credited",
+            "eq": true
+          },
+          {
+            "field": "won",
+            "eq": true
+          },
+          {
+            "field": "kicker_id",
+            "eq": 2
+          }
+        ]
+      },
+      "measure": {
+        "count": 1
+      },
+      "term": {
+        "kind": "lifetime"
+      },
+      "steps": [
+        {
+          "target": 3,
+          "class": "badge.6011601"
+        },
+        {
+          "target": 10,
+          "class": "badge.6011602"
+        },
+        {
+          "target": 100,
+          "class": "badge.6011603"
+        },
+        {
+          "target": 500,
+          "class": "badge.6011604"
+        },
+        {
+          "target": 1000,
+          "class": "badge.6011605"
+        }
+      ]
+    },
+    {
+      "id": "badge.kicker_wins.3",
+      "on": "battle.result",
+      "auto_claim": true,
+      "when": {
+        "all": [
+          {
+            "field": "credited",
+            "eq": true
+          },
+          {
+            "field": "won",
+            "eq": true
+          },
+          {
+            "field": "kicker_id",
+            "eq": 3
+          }
+        ]
+      },
+      "measure": {
+        "count": 1
+      },
+      "term": {
+        "kind": "lifetime"
+      },
+      "steps": [
+        {
+          "target": 3,
+          "class": "badge.6011701"
+        },
+        {
+          "target": 10,
+          "class": "badge.6011702"
+        },
+        {
+          "target": 100,
+          "class": "badge.6011703"
+        },
+        {
+          "target": 500,
+          "class": "badge.6011704"
+        },
+        {
+          "target": 1000,
+          "class": "badge.6011705"
+        }
+      ]
+    },
+    {
+      "id": "badge.kicker_wins.4",
+      "on": "battle.result",
+      "auto_claim": true,
+      "when": {
+        "all": [
+          {
+            "field": "credited",
+            "eq": true
+          },
+          {
+            "field": "won",
+            "eq": true
+          },
+          {
+            "field": "kicker_id",
+            "eq": 4
+          }
+        ]
+      },
+      "measure": {
+        "count": 1
+      },
+      "term": {
+        "kind": "lifetime"
+      },
+      "steps": [
+        {
+          "target": 3,
+          "class": "badge.6011801"
+        },
+        {
+          "target": 10,
+          "class": "badge.6011802"
+        },
+        {
+          "target": 100,
+          "class": "badge.6011803"
+        },
+        {
+          "target": 500,
+          "class": "badge.6011804"
+        },
+        {
+          "target": 1000,
+          "class": "badge.6011805"
+        }
+      ]
+    },
+    {
+      "id": "badge.kicker_wins.5",
+      "on": "battle.result",
+      "auto_claim": true,
+      "when": {
+        "all": [
+          {
+            "field": "credited",
+            "eq": true
+          },
+          {
+            "field": "won",
+            "eq": true
+          },
+          {
+            "field": "kicker_id",
+            "eq": 5
+          }
+        ]
+      },
+      "measure": {
+        "count": 1
+      },
+      "term": {
+        "kind": "lifetime"
+      },
+      "steps": [
+        {
+          "target": 3,
+          "class": "badge.6011901"
+        },
+        {
+          "target": 10,
+          "class": "badge.6011902"
+        },
+        {
+          "target": 100,
+          "class": "badge.6011903"
+        },
+        {
+          "target": 500,
+          "class": "badge.6011904"
+        },
+        {
+          "target": 1000,
+          "class": "badge.6011905"
+        }
+      ]
+    },
+    {
+      "id": "badge.kicker_wins.6",
+      "on": "battle.result",
+      "auto_claim": true,
+      "when": {
+        "all": [
+          {
+            "field": "credited",
+            "eq": true
+          },
+          {
+            "field": "won",
+            "eq": true
+          },
+          {
+            "field": "kicker_id",
+            "eq": 6
+          }
+        ]
+      },
+      "measure": {
+        "count": 1
+      },
+      "term": {
+        "kind": "lifetime"
+      },
+      "steps": [
+        {
+          "target": 3,
+          "class": "badge.6012101"
+        },
+        {
+          "target": 10,
+          "class": "badge.6012102"
+        },
+        {
+          "target": 100,
+          "class": "badge.6012103"
+        },
+        {
+          "target": 500,
+          "class": "badge.6012104"
+        },
+        {
+          "target": 1000,
+          "class": "badge.6012105"
+        }
+      ]
+    },
+    {
+      "id": "badge.kicker_wins.7",
+      "on": "battle.result",
+      "auto_claim": true,
+      "when": {
+        "all": [
+          {
+            "field": "credited",
+            "eq": true
+          },
+          {
+            "field": "won",
+            "eq": true
+          },
+          {
+            "field": "kicker_id",
+            "eq": 7
+          }
+        ]
+      },
+      "measure": {
+        "count": 1
+      },
+      "term": {
+        "kind": "lifetime"
+      },
+      "steps": [
+        {
+          "target": 3,
+          "class": "badge.6012201"
+        },
+        {
+          "target": 10,
+          "class": "badge.6012202"
+        },
+        {
+          "target": 100,
+          "class": "badge.6012203"
+        },
+        {
+          "target": 500,
+          "class": "badge.6012204"
+        },
+        {
+          "target": 1000,
+          "class": "badge.6012205"
+        }
+      ]
+    },
+    {
+      "id": "badge.kicker_wins.8",
+      "on": "battle.result",
+      "auto_claim": true,
+      "when": {
+        "all": [
+          {
+            "field": "credited",
+            "eq": true
+          },
+          {
+            "field": "won",
+            "eq": true
+          },
+          {
+            "field": "kicker_id",
+            "eq": 8
+          }
+        ]
+      },
+      "measure": {
+        "count": 1
+      },
+      "term": {
+        "kind": "lifetime"
+      },
+      "steps": [
+        {
+          "target": 3,
+          "class": "badge.6012301"
+        },
+        {
+          "target": 10,
+          "class": "badge.6012302"
+        },
+        {
+          "target": 100,
+          "class": "badge.6012303"
+        },
+        {
+          "target": 500,
+          "class": "badge.6012304"
+        },
+        {
+          "target": 1000,
+          "class": "badge.6012305"
+        }
+      ]
+    },
+    {
+      "id": "badge.kicker_wins.9",
+      "on": "battle.result",
+      "auto_claim": true,
+      "when": {
+        "all": [
+          {
+            "field": "credited",
+            "eq": true
+          },
+          {
+            "field": "won",
+            "eq": true
+          },
+          {
+            "field": "kicker_id",
+            "eq": 9
+          }
+        ]
+      },
+      "measure": {
+        "count": 1
+      },
+      "term": {
+        "kind": "lifetime"
+      },
+      "steps": [
+        {
+          "target": 3,
+          "class": "badge.6012501"
+        },
+        {
+          "target": 10,
+          "class": "badge.6012502"
+        },
+        {
+          "target": 100,
+          "class": "badge.6012503"
+        },
+        {
+          "target": 500,
+          "class": "badge.6012504"
+        },
+        {
+          "target": 1000,
+          "class": "badge.6012505"
+        }
+      ]
+    },
+    {
+      "id": "badge.login_days",
+      "on": "login.day",
+      "auto_claim": true,
+      "measure": {
+        "count": 1
+      },
+      "term": {
+        "kind": "lifetime"
+      },
+      "steps": [
+        {
+          "target": 30,
+          "class": "badge.6010101"
+        },
+        {
+          "target": 100,
+          "class": "badge.6010102"
+        },
+        {
+          "target": 200,
+          "class": "badge.6010103"
+        },
+        {
+          "target": 300,
+          "class": "badge.6010104"
+        },
+        {
+          "target": 365,
+          "class": "badge.6010105"
+        }
+      ]
+    },
+    {
+      "id": "badge.mvp",
+      "on": "battle.result",
+      "auto_claim": true,
+      "when": {
+        "all": [
+          {
+            "field": "credited",
+            "eq": true
+          },
+          {
+            "field": "mvp",
+            "eq": true
+          }
+        ]
+      },
+      "measure": {
+        "count": 1
+      },
+      "term": {
+        "kind": "lifetime"
+      },
+      "steps": [
+        {
+          "target": 5,
+          "class": "badge.6010201"
+        },
+        {
+          "target": 10,
+          "class": "badge.6010202"
+        },
+        {
+          "target": 50,
+          "class": "badge.6010203"
+        },
+        {
+          "target": 100,
+          "class": "badge.6010204"
+        },
+        {
+          "target": 500,
+          "class": "badge.6010205"
+        }
+      ]
+    },
+    {
+      "id": "badge.queue_wins.solo",
+      "on": "battle.result",
+      "auto_claim": true,
+      "when": {
+        "all": [
+          {
+            "field": "credited",
+            "eq": true
+          },
+          {
+            "field": "won",
+            "eq": true
+          },
+          {
+            "field": "queue",
+            "eq": "solo"
+          }
+        ]
+      },
+      "measure": {
+        "count": 1
+      },
+      "term": {
+        "kind": "lifetime"
+      },
+      "steps": [
+        {
+          "target": 100,
+          "class": "badge.6013001"
+        },
+        {
+          "target": 1000,
+          "class": "badge.6013002"
+        },
+        {
+          "target": 5000,
+          "class": "badge.6013003"
+        }
+      ]
+    },
+    {
+      "id": "badge.queue_wins.team",
+      "on": "battle.result",
+      "auto_claim": true,
+      "when": {
+        "all": [
+          {
+            "field": "credited",
+            "eq": true
+          },
+          {
+            "field": "won",
+            "eq": true
+          },
+          {
+            "field": "queue",
+            "eq": "team"
+          }
+        ]
+      },
+      "measure": {
+        "count": 1
+      },
+      "term": {
+        "kind": "lifetime"
+      },
+      "steps": [
+        {
+          "target": 100,
+          "class": "badge.6013101"
+        }
+      ]
+    },
+    {
+      "id": "badge.rank.1",
+      "on": "battle.result",
+      "auto_claim": true,
+      "when": {
+        "field": "rank_rule",
+        "eq": 1
+      },
+      "measure": {
+        "max": "rank_after"
+      },
+      "term": {
+        "kind": "lifetime"
+      },
+      "steps": [
+        {
+          "target": 7,
+          "class": "badge.6010401"
+        },
+        {
+          "target": 13,
+          "class": "badge.6010402"
+        }
+      ]
+    },
+    {
+      "id": "badge.rank.2",
+      "on": "battle.result",
+      "auto_claim": true,
+      "when": {
+        "field": "rank_rule",
+        "eq": 2
+      },
+      "measure": {
+        "max": "rank_after"
+      },
+      "term": {
+        "kind": "lifetime"
+      },
+      "steps": [
+        {
+          "target": 13,
+          "class": "badge.6010701"
+        }
+      ]
+    },
+    {
+      "id": "badge.rank.3",
+      "on": "battle.result",
+      "auto_claim": true,
+      "when": {
+        "field": "rank_rule",
+        "eq": 3
+      },
+      "measure": {
+        "max": "rank_after"
+      },
+      "term": {
+        "kind": "lifetime"
+      },
+      "steps": [
+        {
+          "target": 13,
+          "class": "badge.6011101"
+        }
+      ]
+    },
+    {
+      "id": "badge.registration",
+      "on": "registration.completed",
+      "auto_claim": true,
+      "measure": {
+        "count": 1
+      },
+      "term": {
+        "kind": "lifetime"
+      },
+      "steps": [
+        {
+          "target": 1,
+          "class": "badge.6010001"
+        }
+      ]
+    },
+    {
+      "id": "badge.stat.ball_drops",
+      "on": "battle.result",
+      "auto_claim": true,
+      "when": {
+        "field": "credited",
+        "eq": true
+      },
+      "measure": {
+        "sum": "ball_drops"
+      },
+      "term": {
+        "kind": "lifetime"
+      },
+      "steps": [
+        {
+          "target": 500,
+          "class": "badge.6013401"
+        },
+        {
+          "target": 5000,
+          "class": "badge.6013402"
+        }
+      ]
+    },
+    {
+      "id": "badge.stat.ball_goals",
+      "on": "battle.result",
+      "auto_claim": true,
+      "when": {
+        "field": "credited",
+        "eq": true
+      },
+      "measure": {
+        "sum": "ball_goals"
+      },
+      "term": {
+        "kind": "lifetime"
+      },
+      "steps": [
+        {
+          "target": 500,
+          "class": "badge.6011301"
+        },
+        {
+          "target": 5000,
+          "class": "badge.6011302"
+        }
+      ]
+    },
+    {
+      "id": "badge.stat.crystals_collected",
+      "on": "battle.result",
+      "auto_claim": true,
+      "when": {
+        "field": "credited",
+        "eq": true
+      },
+      "measure": {
+        "sum": "crystals_collected"
+      },
+      "term": {
+        "kind": "lifetime"
+      },
+      "steps": [
+        {
+          "target": 1000,
+          "class": "badge.6010601"
+        },
+        {
+          "target": 10000,
+          "class": "badge.6010602"
+        },
+        {
+          "target": 100000,
+          "class": "badge.6010603"
+        }
+      ]
+    },
+    {
+      "id": "badge.stat.crystals_released",
+      "on": "battle.result",
+      "auto_claim": true,
+      "when": {
+        "field": "credited",
+        "eq": true
+      },
+      "measure": {
+        "sum": "crystals_released"
+      },
+      "term": {
+        "kind": "lifetime"
+      },
+      "steps": [
+        {
+          "target": 10000,
+          "class": "badge.6013202"
+        },
+        {
+          "target": 100000,
+          "class": "badge.6013203"
+        }
+      ]
+    },
+    {
+      "id": "badge.stat.deaths",
+      "on": "battle.result",
+      "auto_claim": true,
+      "when": {
+        "field": "credited",
+        "eq": true
+      },
+      "measure": {
+        "sum": "deaths"
+      },
+      "term": {
+        "kind": "lifetime"
+      },
+      "steps": [
+        {
+          "target": 1000,
+          "class": "badge.6012904"
+        },
+        {
+          "target": 5000,
+          "class": "badge.6012905"
+        }
+      ]
+    },
+    {
+      "id": "badge.stat.flag_drops",
+      "on": "battle.result",
+      "auto_claim": true,
+      "when": {
+        "field": "credited",
+        "eq": true
+      },
+      "measure": {
+        "sum": "flag_drops"
+      },
+      "term": {
+        "kind": "lifetime"
+      },
+      "steps": [
+        {
+          "target": 100,
+          "class": "badge.6013301"
+        },
+        {
+          "target": 1000,
+          "class": "badge.6013302"
+        }
+      ]
+    },
+    {
+      "id": "badge.stat.flag_goals",
+      "on": "battle.result",
+      "auto_claim": true,
+      "when": {
+        "field": "credited",
+        "eq": true
+      },
+      "measure": {
+        "sum": "flag_goals"
+      },
+      "term": {
+        "kind": "lifetime"
+      },
+      "steps": [
+        {
+          "target": 100,
+          "class": "badge.6010901"
+        },
+        {
+          "target": 1000,
+          "class": "badge.6010902"
+        },
+        {
+          "target": 10000,
+          "class": "badge.6010903"
+        }
+      ]
+    },
+    {
+      "id": "badge.stat.guardian_released_crystals",
+      "on": "battle.result",
+      "auto_claim": true,
+      "when": {
+        "field": "credited",
+        "eq": true
+      },
+      "measure": {
+        "sum": "guardian_released_crystals"
+      },
+      "term": {
+        "kind": "lifetime"
+      },
+      "steps": [
+        {
+          "target": 1000,
+          "class": "badge.6013201"
+        }
+      ]
+    },
+    {
+      "id": "badge.stat.kills",
+      "on": "battle.result",
+      "auto_claim": true,
+      "when": {
+        "field": "credited",
+        "eq": true
+      },
+      "measure": {
+        "sum": "kills"
+      },
+      "term": {
+        "kind": "lifetime"
+      },
+      "steps": [
+        {
+          "target": 1000,
+          "class": "badge.6012901"
+        },
+        {
+          "target": 5000,
+          "class": "badge.6012902"
+        },
+        {
+          "target": 10000,
+          "class": "badge.6012903"
+        }
+      ]
+    },
+    {
+      "id": "badge.stat.likes_received",
+      "on": "like.received",
+      "auto_claim": true,
+      "measure": {
+        "count": 1
+      },
+      "term": {
+        "kind": "lifetime"
+      },
+      "steps": [
+        {
+          "target": 10,
+          "class": "badge.6011401"
+        },
+        {
+          "target": 100,
+          "class": "badge.6011402"
+        },
+        {
+          "target": 1000,
+          "class": "badge.6011403"
+        }
+      ]
+    },
+    {
+      "id": "badge.stat.moving_distance",
+      "on": "battle.result",
+      "auto_claim": true,
+      "when": {
+        "field": "credited",
+        "eq": true
+      },
+      "measure": {
+        "sum": "moving_distance"
+      },
+      "term": {
+        "kind": "lifetime"
+      },
+      "steps": [
+        {
+          "target": 10000,
+          "class": "badge.6010301"
+        },
+        {
+          "target": 42195,
+          "class": "badge.6010302"
+        },
+        {
+          "target": 400000,
+          "class": "badge.6010303"
+        },
+        {
+          "target": 3000000,
+          "class": "badge.6010304"
+        },
+        {
+          "target": 10000000,
+          "class": "badge.6010305"
+        },
+        {
+          "target": 40000000,
+          "class": "badge.6010306"
+        }
+      ]
+    },
+    {
+      "id": "badge.win_streak.1",
+      "on": "battle.result",
+      "auto_claim": true,
+      "measure": {
+        "streak": {
+          "continue": {
+            "all": [
+              {
+                "field": "credited",
+                "eq": true
+              },
+              {
+                "field": "won",
+                "eq": true
+              },
+              {
+                "field": "rule_type",
+                "eq": 1
+              }
+            ]
+          },
+          "reset": {
+            "all": [
+              {
+                "field": "credited",
+                "eq": true
+              },
+              {
+                "field": "rule_type",
+                "eq": 1
+              },
+              {
+                "field": "flagged",
+                "eq": false
+              },
+              {
+                "field": "outcome",
+                "in": [
+                  "loss",
+                  "tie"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "term": {
+        "kind": "lifetime"
+      },
+      "steps": [
+        {
+          "target": 3,
+          "class": "badge.6010501"
+        },
+        {
+          "target": 5,
+          "class": "badge.6010502"
+        },
+        {
+          "target": 10,
+          "class": "badge.6010503"
+        }
+      ]
+    },
+    {
+      "id": "badge.win_streak.2",
+      "on": "battle.result",
+      "auto_claim": true,
+      "measure": {
+        "streak": {
+          "continue": {
+            "all": [
+              {
+                "field": "credited",
+                "eq": true
+              },
+              {
+                "field": "won",
+                "eq": true
+              },
+              {
+                "field": "rule_type",
+                "eq": 2
+              }
+            ]
+          },
+          "reset": {
+            "all": [
+              {
+                "field": "credited",
+                "eq": true
+              },
+              {
+                "field": "rule_type",
+                "eq": 2
+              },
+              {
+                "field": "flagged",
+                "eq": false
+              },
+              {
+                "field": "outcome",
+                "in": [
+                  "loss",
+                  "tie"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "term": {
+        "kind": "lifetime"
+      },
+      "steps": [
+        {
+          "target": 3,
+          "class": "badge.6010801"
+        },
+        {
+          "target": 5,
+          "class": "badge.6010802"
+        },
+        {
+          "target": 10,
+          "class": "badge.6010803"
+        }
+      ]
+    },
+    {
+      "id": "badge.win_streak.3",
+      "on": "battle.result",
+      "auto_claim": true,
+      "measure": {
+        "streak": {
+          "continue": {
+            "all": [
+              {
+                "field": "credited",
+                "eq": true
+              },
+              {
+                "field": "won",
+                "eq": true
+              },
+              {
+                "field": "rule_type",
+                "eq": 3
+              }
+            ]
+          },
+          "reset": {
+            "all": [
+              {
+                "field": "credited",
+                "eq": true
+              },
+              {
+                "field": "rule_type",
+                "eq": 3
+              },
+              {
+                "field": "flagged",
+                "eq": false
+              },
+              {
+                "field": "outcome",
+                "in": [
+                  "loss",
+                  "tie"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "term": {
+        "kind": "lifetime"
+      },
+      "steps": [
+        {
+          "target": 3,
+          "class": "badge.6011201"
+        },
+        {
+          "target": 5,
+          "class": "badge.6011202"
+        },
+        {
+          "target": 10,
+          "class": "badge.6011203"
+        }
+      ]
+    }
+  ]
+}

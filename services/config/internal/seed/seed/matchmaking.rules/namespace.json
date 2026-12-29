@@ -1,0 +1,4 @@
+{
+  "audience": "server",
+  "description": "The Matchmaker's pools: which lobby settings each accepts, how many players a match holds, the largest party, how long a party waits and where it may expand to."
+}

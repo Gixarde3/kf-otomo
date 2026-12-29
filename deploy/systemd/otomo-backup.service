@@ -1,0 +1,83 @@
+# otomo's scheduled backup: the archive itself is written by
+# deploy/scripts/backup.sh, and this unit exists only to run it on time and to
+# leave the output in the journal where `journalctl -u otomo-backup` finds it.
+#
+# Why a systemd timer rather than a cron entry: the host already runs systemd for
+# everything else, and a timer gives three things cron does not - a randomised
+# delay (so every host built from this repository does not wake up the same
+# minute), Persistent=true (a run missed because the host was down happens at the
+# next boot instead of being skipped), and `systemctl list-timers` as the one
+# place to see when the next run is. A cron entry would be a second scheduler on
+# a host that has one.
+#
+# Install (on the host, as a user with sudo; a HOST STEP, see
+# deploy/docs/RESTORE-RUNBOOK.md "Host steps"):
+#   sudo cp deploy/systemd/otomo-backup.service deploy/systemd/otomo-backup.timer \
+#           deploy/systemd/otomo-backup-failed@.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now otomo-backup.timer
+#
+# User=otomo is the deploy account: it owns the checkout and is in the docker group.
+# Use your own account's name here and in otomo-backup-failed@.service.
+# The script itself uses sudo when it needs to read deploy/secrets, which is
+# owned by the container uid; that keeps the archive owned by the same account
+# that prunes it.
+#
+# The checkout path is written out in full rather than as %h: for the system
+# manager %h resolves to /root whatever User= says. Change these paths and the
+# Documentation line if the checkout lives elsewhere.
+#
+# Two files configure it, each with one job:
+#
+# /etc/otomo/profile - the host's build profile, the single line OTOMO_PROFILE=<name>,
+# written once per host by
+#   sudo deploy/scripts/set-profile.sh <dev|staging|production>
+# It is the same file every caller without an interactive environment reads (timers, deploy
+# hooks, cron; lib.sh select_profile reads it itself when the variable is unset), so the
+# profile is named in ONE place on the host. Nothing defaults: without it the unit fails and
+# the journal says exactly that (journalctl -u otomo-backup), so a missing profile is a visible
+# failed backup, not a silent one.
+#
+# /etc/otomo-backup.conf - backup-only settings (KEY=value lines, no quoting, no
+# `export`). Create it 0600 root:root: systemd reads it as root, so the service user
+# cannot read it, and it may hold the alert webhook URL. It does NOT name the profile;
+# an OTOMO_PROFILE line left there from an older install is overridden by
+# /etc/otomo/profile, which is read after it. Delete such a line.
+#   OTOMO_BACKUP_OFFSITE=rclone:remote:otomo    REQUIRED: rclone:<remote>:<path>,
+#                                               rsync:user@host:<path>, dir:<path>
+#                                               or the explicit, warned-about `none`
+#   OTOMO_BACKUP_STATUS_DIR=/var/lib/otomo/textfile   node_exporter textfile dir
+#   OTOMO_BACKUP_ALERT_WEBHOOK=https://...      optional; never logged
+#   OTOMO_BACKUP_OFFSITE_KEEP=30                optional
+#   OTOMO_BACKUP_RECIPIENT_FILE, OTOMO_BACKUP_KEY_FILE  optional key paths (backup.sh header)
+# The `-` on each EnvironmentFile means an absent file is not a systemd error; the
+# script then stops with a clear message about the missing OTOMO_PROFILE /
+# OTOMO_BACKUP_OFFSITE, which fires OnFailure like any other failure.
+#
+# OnFailure= runs otomo-backup-failed@otomo-backup.service, which logs a crit
+# line to the journal, marks the status file failed and posts to the webhook.
+
+[Unit]
+Description=otomo: back up Postgres databases, secrets and deploy/.env
+Documentation=file:///home/otomo/otomo/deploy/docs/BACKUP.md
+After=docker.service network-online.target
+Wants=network-online.target
+OnFailure=otomo-backup-failed@%n.service
+
+[Service]
+Type=oneshot
+User=otomo
+WorkingDirectory=/home/otomo/otomo/deploy
+EnvironmentFile=-/etc/otomo-backup.conf
+# Read last, so the host's one profile file wins over a stale line in the backup config.
+EnvironmentFile=-/etc/otomo/profile
+ExecStart=/home/otomo/otomo/deploy/scripts/backup.sh
+# A backup competes with the stack for disk and CPU. Losing a little to the
+# running services is the right trade at three in the morning.
+Nice=10
+IOSchedulingClass=idle
+# Long enough for a database that has grown well past today's size, short enough
+# that a hung `docker exec` does not hold the lock until the next scheduled run.
+# A timeout kills the script before it can record its own failure; that is the
+# case OnFailure= exists for.
+TimeoutStartSec=45min

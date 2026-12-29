@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Matchmaking rules",
+  "description": "The Matchmaker's pools (design/19-milestone-2-plan.md). Server-only: never sent to clients. A pool is a rule set and not a group of servers. What a schema cannot say, such as a party larger than its match or an expansion that loops, is refused when the Matchmaker loads the document, and it keeps the last good rules.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["default_pool", "pools"],
+  "properties": {
+    "default_pool": {
+      "type": "string",
+      "description": "The pool a party queues into when it names none. Must be a key of pools.",
+      "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+    },
+    "pools": {
+      "type": "object",
+      "description": "Every pool, by id.",
+      "minProperties": 1,
+      "propertyNames": { "pattern": "^[a-z][a-z0-9_-]{0,31}$" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["match_size", "party_max_size", "lobby", "transport", "queue"],
+        "properties": {
+          "match_size": {
+            "type": "integer",
+            "description": "Players in one match. A match forms at exactly this size or not at all.",
+            "minimum": 1,
+            "maximum": 64
+          },
+          "party_max_size": {
+            "type": "integer",
+            "description": "The largest party this pool accepts. At most match_size.",
+            "minimum": 1,
+            "maximum": 64
+          },
+          "lobby": {
+            "type": "object",
+            "description": "The lobby settings this pool accepts: a setting from session.rules, and the values of it this pool takes. A party's settings are a filter, not a hint.",
+            "additionalProperties": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1 },
+              "minItems": 1,
+              "uniqueItems": true
+            }
+          },
+          "transport": {
+            "type": "string",
+            "description": "The transport module a match in this pool is placed on.",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "meta": {
+            "type": "object",
+            "description": "Transport-private values, passed to the client's connector unread."
+          },
+          "queue": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["expand_after_seconds", "max_wait_seconds", "expand_to"],
+            "properties": {
+              "expand_after_seconds": {
+                "type": "integer",
+                "description": "How long the oldest party waits before it may be matched through expand_to.",
+                "minimum": 0,
+                "maximum": 3600
+              },
+              "max_wait_seconds": {
+                "type": "integer",
+                "description": "How long a party waits before it is told the queue timed out. At least expand_after_seconds.",
+                "minimum": 1,
+                "maximum": 3600
+              },
+              "expand_to": {
+                "type": "array",
+                "description": "Pools a party that has waited may be matched in, at that pool's match_size. A party is never split to fit.",
+                "items": { "type": "string" },
+                "uniqueItems": true
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

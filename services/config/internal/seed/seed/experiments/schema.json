@@ -1,0 +1,145 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Experiments",
+  "description": "A/B experiment definitions (design/37-experiments.md). A player's variant is HMAC-SHA256(salt, player id) reduced to a bucket in 0..9999; each variant owns a run of consecutive buckets as wide as its weight, in declaration order, and a bucket past the last variant is not enrolled. What this schema cannot say is refused when a draft is saved: unique experiment ids and salts, unique variant ids, weights adding up to 1..10000, ends_at after starts_at, a minimum detectable effect that suits its metric and, when expected_players is given, can be reached, and no target naming gacha rates or loot tables.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["experiments"],
+  "properties": {
+    "experiments": {
+      "type": "array",
+      "description": "The experiments. Order does not matter.",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "salt", "variants", "starts_at", "ends_at", "metrics", "minimum_detectable_effect"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The experiment's name in assignments, metrics and logs. Unique in the document.",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+          },
+          "description": {
+            "type": "string",
+            "description": "What the experiment tests and why, for the people reading its results.",
+            "maxLength": 1000
+          },
+          "salt": {
+            "type": "string",
+            "description": "The key of the assignment hash, used as its UTF-8 bytes. Give every experiment its own: experiments with different salts assign players independently. Changing it reassigns every player, so never change it while the experiment runs.",
+            "minLength": 8,
+            "maxLength": 128
+          },
+          "variants": {
+            "type": "array",
+            "description": "The arms, in order. The first is the control every other is compared with. Add a variant at the end and leave the earlier weights alone, and no enrolled player moves.",
+            "minItems": 2,
+            "maxItems": 20,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "weight"],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "The variant's name. Unique in the experiment.",
+                  "pattern": "^[a-z][a-z0-9_]{0,63}$"
+                },
+                "weight": {
+                  "type": "integer",
+                  "description": "How many of the 10,000 buckets this variant owns: 5000 is half of all players, 100 is 1%. The weights of one experiment add up to at most 10000; the rest of the buckets are not enrolled.",
+                  "minimum": 0,
+                  "maximum": 10000
+                },
+                "description": {
+                  "type": "string",
+                  "description": "What a player in this variant gets.",
+                  "maxLength": 1000
+                }
+              }
+            }
+          },
+          "eligibility": {
+            "type": "string",
+            "description": "A CEL expression over the player deciding who may be enrolled; absent or empty means every player. It can name player.id, player.days_since_signup, player.country, player.platform, player.channel, player.client_version, player.ext and now, must answer a bool, and is compiled and costed when the draft is saved, so a syntax or type error is reported here.",
+            "maxLength": 4096
+          },
+          "starts_at": {
+            "type": "string",
+            "description": "When enrollment opens, RFC 3339.",
+            "format": "date-time"
+          },
+          "ends_at": {
+            "type": "string",
+            "description": "When enrollment closes, RFC 3339. After starts_at.",
+            "format": "date-time"
+          },
+          "metrics": {
+            "type": "array",
+            "description": "The metrics the experiment is judged on; the first is the primary one. Each is measured per enrolled player from enrollment: day1_retention and day7_retention (returned 24-48 hours, and 7-8 days, after enrollment), match_completion (finished a match within 7 days), sessions_per_player (sessions in 7 days), economy_spend (amount spent through the economy in 7 days).",
+            "minItems": 1,
+            "maxItems": 5,
+            "uniqueItems": true,
+            "items": { "enum": ["day1_retention", "day7_retention", "match_completion", "sessions_per_player", "economy_spend"] }
+          },
+          "minimum_detectable_effect": {
+            "type": "object",
+            "description": "The smallest change in one of the metrics that the experiment is sized to detect.",
+            "additionalProperties": false,
+            "required": ["metric", "baseline", "absolute"],
+            "properties": {
+              "metric": {
+                "description": "One of this experiment's metrics.",
+                "enum": ["day1_retention", "day7_retention", "match_completion", "sessions_per_player", "economy_spend"]
+              },
+              "baseline": {
+                "type": "number",
+                "description": "The control's expected value: a rate between 0 and 1 for a retention or completion metric, a mean for sessions_per_player and economy_spend."
+              },
+              "standard_deviation": {
+                "type": "number",
+                "description": "The per-player standard deviation of a mean metric. Required for sessions_per_player and economy_spend; left out for a rate.",
+                "exclusiveMinimum": 0
+              },
+              "absolute": {
+                "type": "number",
+                "description": "The change worth detecting, in the metric's own unit: 0.02 is two percentage points of retention, 0.5 is half a session.",
+                "exclusiveMinimum": 0
+              },
+              "alpha": {
+                "type": "number",
+                "description": "The two-sided significance level. Absent means 0.05.",
+                "exclusiveMinimum": 0,
+                "maximum": 0.2
+              },
+              "power": {
+                "type": "number",
+                "description": "The chance of detecting a change of the absolute size. Absent means 0.8.",
+                "minimum": 0.5,
+                "exclusiveMaximum": 1
+              }
+            }
+          },
+          "expected_players": {
+            "type": "integer",
+            "description": "How many eligible players the experiment expects while it runs, across every variant and the unenrolled buckets. Optional; when given, a definition whose smallest variant would get fewer players than the minimum detectable effect needs is refused.",
+            "minimum": 1,
+            "maximum": 1000000000000
+          },
+          "targets": {
+            "type": "array",
+            "description": "The configuration the variants change, as a namespace name or namespace:/json/pointer. Informative, except that economy.gacha, economy.trust and economy.rules:/classes (gacha rates and loot tables) are refused.",
+            "maxItems": 32,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "maxLength": 512,
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*(:(/([^~/]|~[01])*)+)?$"
+            }
+          }
+        }
+      }
+    }
+  }
+}

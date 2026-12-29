@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Localization glossary",
+  "description": "Game terms and how each is written in every language the game ships (design/45-ai-features.md §6). The localization-draft tool sends the whole glossary with each request, so a draft uses the team's agreed words; a person still reviews every draft before it becomes a config proposal.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["source_language", "terms"],
+  "properties": {
+    "source_language": {
+      "type": "string",
+      "description": "The BCP 47 code of the language the game is written in, and that the terms are given in.",
+      "pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}$"
+    },
+    "terms": {
+      "type": "array",
+      "description": "The terms. Order does not matter.",
+      "maxItems": 500,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["term"],
+        "properties": {
+          "term": {
+            "type": "string",
+            "description": "The term as the source language writes it.",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "keep": {
+            "type": "boolean",
+            "description": "Never translate the term (a character's or the game's name)."
+          },
+          "translations": {
+            "type": "object",
+            "description": "The agreed translation per BCP 47 language code.",
+            "propertyNames": { "pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}$" },
+            "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 200 },
+            "maxProperties": 50
+          },
+          "note": {
+            "type": "string",
+            "description": "Context for translators: what the term is, and its register.",
+            "maxLength": 500
+          }
+        }
+      }
+    }
+  }
+}

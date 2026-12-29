@@ -1,0 +1,4 @@
+{
+  "audience": "client",
+  "description": "Player-facing announcements, one record per language, shipped to clients in the Patch manifest."
+}

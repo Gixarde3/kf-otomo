@@ -1,0 +1,128 @@
+{{- $root := . -}}
+{{- if .Values.networkPolicy.enabled }}
+---
+# Auth believes X-Forwarded-For from the pod network (AUTH_TRUSTED_PROXIES), so only the gateway
+# may reach its player listener; this is Compose's otomo-gateway network. The internal listener
+# (:8081, Session) and metrics (:9090) stay open to the namespace.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: auth-player-listener
+  labels:
+    {{- include "otomo.labels" (dict "root" $root "name" "auth") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "otomo.selector" (dict "root" $root "name" "auth") | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "otomo.selector" (dict "root" $root "name" "gateway") | nindent 14 }}
+      ports:
+        - {port: 8080, protocol: TCP}
+    - from:
+        - podSelector: {}
+      ports:
+        - {port: 8081, protocol: TCP}
+        - {port: 9090, protocol: TCP}
+{{- end }}
+{{- if and .Values.ingress.enabled .Values.profiles.edge }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: otomo
+  labels:
+    {{- include "otomo.labels" (dict "root" $root "name" "edge") | nindent 4 }}
+  {{- with .Values.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- with .Values.ingress.tlsSecret }}
+  tls:
+    - hosts: [{{ $root.Values.publicHost | quote }}]
+      secretName: {{ . }}
+  {{- end }}
+  rules:
+    - host: {{ .Values.publicHost | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: edge
+                port: {name: http}
+{{- end }}
+{{- if .Values.profiles.gameservers }}
+---
+# Example dedicated game servers (Compose's gs-1, gs-2): each copy has a stable name, which is its
+# server id and its internal address, so a StatefulSet with a headless Service.
+apiVersion: v1
+kind: Service
+metadata:
+  name: gs
+  labels:
+    {{- include "otomo.labels" (dict "root" $root "name" "gs") | nindent 4 }}
+spec:
+  clusterIP: None
+  selector:
+    {{- include "otomo.selector" (dict "root" $root "name" "gs") | nindent 4 }}
+  ports:
+    - {name: game, port: 7777, protocol: UDP}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: gs
+  labels:
+    {{- include "otomo.labels" (dict "root" $root "name" "gs") | nindent 4 }}
+spec:
+  serviceName: gs
+  replicas: {{ .Values.gameservers.replicas }}
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      {{- include "otomo.selector" (dict "root" $root "name" "gs") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "otomo.selector" (dict "root" $root "name" "gs") | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with $root.Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: gameserver
+          image: {{ required "gameservers.imageRef is required with the gameservers profile (your Godot export's image)" .Values.gameservers.imageRef }}
+          imagePullPolicy: {{ $root.Values.global.imagePullPolicy }}
+          env:
+            - name: POD_NAME
+              valueFrom: {fieldRef: {fieldPath: metadata.name}}
+            - {name: OTOMO_GS_SERVER_ID, value: "$(POD_NAME)"}
+            - {name: OTOMO_GS_PORT, value: "7777"}
+            - {name: OTOMO_GS_INTERNAL_ADDR, value: "$(POD_NAME).gs:7777"}
+            - {name: OTOMO_GS_CAPACITY, value: {{ .Values.gameservers.capacity | quote }}}
+            - {name: OTOMO_ALLOCATOR_URL, value: "http://allocator:8080"}
+            - {name: OTOMO_ALLOCATOR_KEY_FILE, value: /run/secrets/service_keys/allocator_gameserver.key}
+            - {name: OTOMO_CONFIG_URL, value: "http://config:8081"}
+            - {name: OTOMO_CONFIG_KEY_FILE, value: /run/secrets/service_keys/config_gameserver.key}
+            - {name: OTOMO_BUILD_TAG, value: {{ .Values.gameservers.imageRef | quote }}}
+          ports:
+            - {name: game, containerPort: 7777, protocol: UDP}
+          volumeMounts:
+            - {name: service-keys, mountPath: /run/secrets/service_keys, readOnly: true}
+      volumes:
+        - name: service-keys
+          secret:
+            secretName: {{ .Values.secrets.serviceKeys }}
+{{- end }}

@@ -1,0 +1,198 @@
+# Unit tests for slo.yml, run with
+#   cd deploy/observability && promtool test rules slo_test.yml
+# (ci/scripts/observability-checks.sh runs it with the image compose.yaml deploys).
+# Each alert has a case where it fires and cases where a guard keeps it quiet.
+rule_files:
+  - slo.yml
+
+evaluation_interval: 1m
+
+tests:
+  # The indicators and objectives themselves.
+  - interval: 1m
+    input_series:
+      - series: 'auth_http_requests_total{service="auth",route="/auth/device",method="POST",status="200"}'
+        values: '0+540x30'
+      - series: 'auth_http_requests_total{service="auth",route="/auth/device",method="POST",status="503"}'
+        values: '0+60x30'
+      # Health checks are not part of the indicator, failing or not.
+      - series: 'auth_http_requests_total{service="auth",route="/healthz",method="GET",status="500"}'
+        values: '0+1000x30'
+      - series: 'gateway_http_request_duration_seconds_count{service="gateway",route="/api/player/v1/me",method="GET",status="200"}'
+        values: '0+100x30'
+    promql_expr_test:
+      - expr: slo:http_errors:ratio_rate5m
+        eval_time: 20m
+        exp_samples:
+          - labels: 'slo:http_errors:ratio_rate5m{service="auth"}'
+            value: 0.1
+          - labels: 'slo:http_errors:ratio_rate5m{service="gateway"}'
+            value: 0
+      - expr: slo:objective:availability{service=~"auth|economy|chat"}
+        eval_time: 1m
+        exp_samples:
+          - labels: 'slo:objective:availability{service="auth"}'
+            value: 0.995
+          - labels: 'slo:objective:availability{service="chat"}'
+            value: 0.99
+          - labels: 'slo:objective:availability{service="economy"}'
+            value: 0.999
+
+  # Latency: the share of requests above the threshold, from the histogram bucket.
+  - interval: 1m
+    input_series:
+      - series: 'session_http_request_duration_seconds_bucket{service="session",route="/api/player/v1/profile",method="GET",le="0.5"}'
+        values: '0+450x30'
+      - series: 'session_http_request_duration_seconds_count{service="session",route="/api/player/v1/profile",method="GET"}'
+        values: '0+600x30'
+      # Patch: a blob download is not in the indicator, however slow.
+      - series: 'patch_http_request_duration_seconds_bucket{service="patch",route="/patch/v1/{channel}/manifest",method="GET",le="0.5"}'
+        values: '0+100x30'
+      - series: 'patch_http_request_duration_seconds_count{service="patch",route="/patch/v1/{channel}/manifest",method="GET"}'
+        values: '0+100x30'
+      - series: 'patch_http_request_duration_seconds_bucket{service="patch",route="/patch/v1/blob/{sha256}",method="GET",le="0.5"}'
+        values: '0+0x30'
+      - series: 'patch_http_request_duration_seconds_count{service="patch",route="/patch/v1/blob/{sha256}",method="GET"}'
+        values: '0+100x30'
+    promql_expr_test:
+      - expr: slo:http_slow:ratio_rate5m
+        eval_time: 20m
+        exp_samples:
+          - labels: 'slo:http_slow:ratio_rate5m{service="session"}'
+            value: 0.25
+          - labels: 'slo:http_slow:ratio_rate5m{service="patch"}'
+            value: 0
+
+  # A tenth of auth's requests fail: far above 14.4 x the 0.5% budget in both the 1h and
+  # the 5m window, so the page fires once its 2m `for` has passed.
+  - interval: 1m
+    input_series:
+      - series: 'auth_http_requests_total{service="auth",route="/auth/device",method="POST",status="200"}'
+        values: '0+540x90'
+      - series: 'auth_http_requests_total{service="auth",route="/auth/device",method="POST",status="503"}'
+        values: '0+60x90'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: SLOAvailabilityFastBurn
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              slo: availability
+              service: auth
+            exp_annotations:
+              summary: 'auth is failing requests fast enough to spend its error budget in days'
+              description: 'auth answered 10% of its requests with a 5xx over the alert''s long window, at least 6 times the rate its availability objective allows (docs/guide/slos.md). At this rate the 30-day budget is gone in under five days.'
+              runbook_url: 'https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#sloavailabilityfastburn'
+
+  # The same failure during hard maintenance: the 503s are the close doing its job.
+  - interval: 1m
+    input_series:
+      - series: 'auth_http_requests_total{service="auth",route="/auth/device",method="POST",status="200"}'
+        values: '0+540x90'
+      - series: 'auth_http_requests_total{service="auth",route="/auth/device",method="POST",status="503"}'
+        values: '0+60x90'
+      - series: 'ops_maintenance_mode{service="ops",mode="hard"}'
+        values: '1x90'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: SLOAvailabilityFastBurn
+        exp_alerts: []
+
+  # Too little traffic to judge: every request failing, but a dozen an hour.
+  - interval: 1m
+    input_series:
+      - series: 'auth_http_requests_total{service="auth",route="/auth/device",method="POST",status="500"}'
+        values: '0+0.2x90'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: SLOAvailabilityFastBurn
+        exp_alerts: []
+
+  # A healthy service: 0.1% errors, inside the 0.5% budget. Neither alert fires.
+  - interval: 1m
+    input_series:
+      - series: 'session_http_requests_total{service="session",route="/api/player/v1/profile",method="GET",status="200"}'
+        values: '0+999x200'
+      - series: 'session_http_requests_total{service="session",route="/api/player/v1/profile",method="GET",status="500"}'
+        values: '0+1x200'
+    alert_rule_test:
+      - eval_time: 190m
+        alertname: SLOAvailabilityFastBurn
+        exp_alerts: []
+      - eval_time: 190m
+        alertname: SLOAvailabilitySlowBurn
+        exp_alerts: []
+
+  # 2% errors: under both page thresholds (7.2% and 3%), over the 1.5% of the first ticket
+  # pair (1d and 2h), so only the slow burn fires.
+  - interval: 1m
+    input_series:
+      - series: 'config_http_requests_total{service="config",route="/api/player/v1/config",method="GET",status="200"}'
+        values: '0+98x200'
+      - series: 'config_http_requests_total{service="config",route="/api/player/v1/config",method="GET",status="500"}'
+        values: '0+2x200'
+    alert_rule_test:
+      - eval_time: 190m
+        alertname: SLOAvailabilityFastBurn
+        exp_alerts: []
+      - eval_time: 190m
+        alertname: SLOAvailabilitySlowBurn
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              slo: availability
+              service: config
+            exp_annotations:
+              summary: 'config is steadily spending its availability error budget'
+              description: 'config answered 2% of its requests with a 5xx over a day or more, at or above the rate its availability objective allows (docs/guide/slos.md). Not urgent, but it will not fix itself.'
+              runbook_url: 'https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#sloavailabilityslowburn'
+
+  # Half of session's requests take longer than 0.5 s: a latency page.
+  - interval: 1m
+    input_series:
+      - series: 'session_http_request_duration_seconds_bucket{service="session",route="/api/player/v1/profile",method="GET",le="0.5"}'
+        values: '0+300x90'
+      - series: 'session_http_request_duration_seconds_count{service="session",route="/api/player/v1/profile",method="GET"}'
+        values: '0+600x90'
+      - series: 'session_http_requests_total{service="session",route="/api/player/v1/profile",method="GET",status="200"}'
+        values: '0+600x90'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: SLOLatencyFastBurn
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              slo: latency
+              service: session
+            exp_annotations:
+              summary: 'session is answering too many requests slowly'
+              description: '50% of session''s requests took longer than its latency threshold over the alert''s long window, at least 6 times what its latency objective allows (docs/guide/slos.md).'
+              runbook_url: 'https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#slolatencyfastburn'
+      - eval_time: 70m
+        alertname: SLOAvailabilityFastBurn
+        exp_alerts: []
+
+  # 4% slow: over the 3% of the first ticket pair, under both page thresholds (14.4% and 6%).
+  - interval: 1m
+    input_series:
+      - series: 'auth_http_request_duration_seconds_bucket{service="auth",route="/auth/device",method="POST",le="1"}'
+        values: '0+96x200'
+      - series: 'auth_http_request_duration_seconds_count{service="auth",route="/auth/device",method="POST"}'
+        values: '0+100x200'
+      - series: 'auth_http_requests_total{service="auth",route="/auth/device",method="POST",status="200"}'
+        values: '0+100x200'
+    alert_rule_test:
+      - eval_time: 190m
+        alertname: SLOLatencyFastBurn
+        exp_alerts: []
+      - eval_time: 190m
+        alertname: SLOLatencySlowBurn
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              slo: latency
+              service: auth
+            exp_annotations:
+              summary: 'auth has been slower than its objective for a day or more'
+              description: '4% of auth''s requests took longer than its latency threshold over a day or more, at or above what its latency objective allows (docs/guide/slos.md).'
+              runbook_url: 'https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#slolatencyslowburn'

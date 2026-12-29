@@ -1,0 +1,216 @@
+# The player's own profile routes (SE-2). The Godot SDK's ProfileClient and
+# SessionClient are built against this file, so a shape changes here and in
+# services/session/internal/api/profiles.go in one commit; TestOpenAPIListsThePlayerProfileRoutes
+# fails when a route is missing.
+openapi: 3.1.0
+info:
+  title: Session player profile API
+  version: 1.1.0
+  description: >-
+    Reached through the gateway with a player token. Every route acts on the caller's own
+    profile. Errors use the COM-5 envelope, {"error":{"code","message","request_id","details"?}}.
+    Name rules and the rename cooldown are the deployment's session.rules, read on every request.
+servers:
+  - url: /api/player/session
+security:
+  - playerToken: []
+paths:
+  /me/init:
+    post:
+      summary: The caller's profile, created with a provisional name on the first call
+      description: Idempotent. Call it after every login.
+      responses:
+        '200':
+          description: The profile.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Profile' }
+  /me:
+    get:
+      summary: The caller's profile
+      responses:
+        '200':
+          description: The profile.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Profile' }
+        '404': { $ref: '#/components/responses/ProfileNotFound' }
+    patch:
+      summary: Change the caller's display name
+      description: >-
+        The player keeps their discriminator unless another player already has the new name
+        with it; then a free one is picked, retried on a unique clash. A name equal to the
+        current one changes nothing and starts no cooldown. A saved rename sends
+        profile.renamed (see x-events) to each accepted friend and each other member of the
+        caller's party, once each. Several renames by one player at once give exactly one
+        rename.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [display_name]
+              properties:
+                display_name:
+                  type: string
+                  description: Surrounding spaces are removed before the rules are applied.
+                  examples: [Tanuki]
+      responses:
+        '200':
+          description: The profile after the rename, as GET /me answers it.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Profile' }
+        '400':
+          description: >-
+            invalid_display_name, with details saying which rule failed; or invalid_body.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/Error' }
+                  - type: object
+                    properties:
+                      error:
+                        type: object
+                        properties:
+                          details: { $ref: '#/components/schemas/NameRuleDetails' }
+        '404': { $ref: '#/components/responses/ProfileNotFound' }
+        '409':
+          description: >-
+            name_unavailable (every discriminator tried was taken) or name_taken (names.unique
+            is on and another player holds the bare name).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413':
+          description: body_too_large (over 1 KiB).
+        '429':
+          description: rate_limit_exceeded, inside the rename cooldown.
+          headers:
+            Retry-After:
+              description: Seconds until the next rename is allowed, rounded up.
+              schema: { type: integer, minimum: 1 }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/Error' }
+                  - type: object
+                    properties:
+                      error:
+                        type: object
+                        properties:
+                          details: { $ref: '#/components/schemas/CooldownDetails' }
+  /names/check:
+    get:
+      summary: Whether a rename to name would be accepted right now
+      description: >-
+        Advisory and read-only: a name free now can be taken before the rename. At most 30 a
+        minute per player.
+      parameters:
+        - name: name
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: The answer; an unusable name is an answer, not an error.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [available]
+                properties:
+                  available: { type: boolean }
+                  reason:
+                    type: string
+                    enum: [invalid, reserved, cooldown, taken]
+                    description: Absent when available.
+        '404': { $ref: '#/components/responses/ProfileNotFound' }
+        '429':
+          description: rate_limit_exceeded past 30 checks a minute, with Retry-After.
+components:
+  securitySchemes:
+    playerToken:
+      type: http
+      scheme: bearer
+      description: An access token from Auth (the player issuer).
+  responses:
+    ProfileNotFound:
+      description: profile_not_found; call POST /me/init first.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Profile:
+      type: object
+      required: [player_id, display_name, discriminator, ext, display, next_rename_at]
+      properties:
+        player_id: { type: string, format: uuid }
+        display_name: { type: string }
+        discriminator:
+          type: integer
+          minimum: 1
+          maximum: 9999
+          description: Show it with four digits, as Name#0042.
+        ext:
+          type: object
+          description: The deployment's extension fields, {} when none.
+        display:
+          type: object
+          additionalProperties: { type: string }
+          description: The item shown in each display slot, {} when none.
+        next_rename_at:
+          type: [string, 'null']
+          format: date-time
+          description: >-
+            When the rename cooldown ends, or null when a rename is allowed now (never
+            renamed, cooldown over, or no cooldown). Advisory: PATCH /me decides.
+    NameRuleDetails:
+      type: object
+      required: [rule, min_length, max_length]
+      properties:
+        rule:
+          type: string
+          enum: [required, encoding, length, characters, reserved]
+        min_length: { type: integer }
+        max_length: { type: integer }
+    CooldownDetails:
+      type: object
+      required: [retry_after_seconds, retry_at, cooldown_hours]
+      properties:
+        retry_after_seconds:
+          type: integer
+          minimum: 1
+          description: The same number as the Retry-After header.
+        retry_at: { type: string, format: date-time }
+        cooldown_hours: { type: integer }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, request_id]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            request_id: { type: string }
+            details: { type: object }
+    ProfileRenamed:
+      type: object
+      description: The payload of a profile.renamed event in GET /events.
+      required: [player_id, display_name, discriminator]
+      properties:
+        player_id: { type: string, format: uuid }
+        display_name: { type: string }
+        discriminator: { type: integer, minimum: 1, maximum: 9999 }
+x-events:
+  profile.renamed:
+    description: >-
+      A friend or party member changed their display name. Sent once to each accepted friend
+      (online or not) and each other member of the renamer's current party; never to the
+      renamer, a pending request or a stranger. A hint, like every event.
+    payload: { $ref: '#/components/schemas/ProfileRenamed' }

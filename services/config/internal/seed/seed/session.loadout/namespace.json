@@ -1,0 +1,4 @@
+{
+  "audience": "server",
+  "description": "The versioned schemas a player's loadout document is checked against, which version new loadouts are written in, how long an unsaved loadout lasts and whether Ready locks saving. Publishing this namespace is what turns loadouts on; the seeded draft is a minimal starting point."
+}

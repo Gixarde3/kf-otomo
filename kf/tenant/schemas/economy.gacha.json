@@ -1,0 +1,198 @@
+{
+  "type": "object",
+  "$defs": {
+    "currency_grant": {
+      "type": "object",
+      "required": [
+        "currency",
+        "amount"
+      ],
+      "properties": {
+        "amount": {
+          "type": "integer",
+          "title": "Amount",
+          "minimum": 1
+        },
+        "currency": {
+          "type": "string",
+          "title": "Currency"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "title": "economy.gacha",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "required": [
+    "pools"
+  ],
+  "properties": {
+    "pools": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "cost",
+          "entries",
+          "pity",
+          "duplicates",
+          "window"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Pool id"
+          },
+          "cost": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/currency_grant"
+            },
+            "title": "Cost",
+            "minItems": 1
+          },
+          "pity": {
+            "type": "object",
+            "title": "Pity",
+            "required": [
+              "after",
+              "rarity"
+            ],
+            "properties": {
+              "after": {
+                "type": "integer",
+                "title": "After",
+                "minimum": 0,
+                "description": "0 disables it."
+              },
+              "rarity": {
+                "type": "string",
+                "title": "Rarity",
+                "description": "Must be carried by at least one entry."
+              }
+            },
+            "additionalProperties": false
+          },
+          "bundle": {
+            "type": "object",
+            "title": "Bundle",
+            "required": [
+              "count"
+            ],
+            "properties": {
+              "count": {
+                "type": "integer",
+                "title": "Count",
+                "maximum": 100,
+                "minimum": 2
+              },
+              "cost": {
+                "type": "array",
+                "title": "Bundle price",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/$defs/currency_grant"
+                },
+                "description": "What one purchase of the whole bundle costs. Absent: the pool's cost times Count."
+              }
+            },
+            "description": "A multi-pull: one purchase of exactly Count draws, for the bundle's own cost when it names one, otherwise the pool's cost times Count.",
+            "additionalProperties": false
+          },
+          "window": {
+            "type": "object",
+            "title": "Availability window",
+            "properties": {
+              "end": {
+                "type": "string",
+                "title": "End (RFC 3339)",
+                "description": "Empty for open."
+              },
+              "start": {
+                "type": "string",
+                "title": "Start (RFC 3339)",
+                "description": "Empty for open."
+              }
+            },
+            "additionalProperties": false
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "item",
+                "weight",
+                "rarity"
+              ],
+              "properties": {
+                "item": {
+                  "type": "string",
+                  "title": "Item"
+                },
+                "rarity": {
+                  "type": "string",
+                  "title": "Rarity"
+                },
+                "weight": {
+                  "type": "integer",
+                  "title": "Weight",
+                  "minimum": 0
+                }
+              },
+              "additionalProperties": false
+            },
+            "title": "Entries",
+            "minItems": 1
+          },
+          "duplicates": {
+            "type": "object",
+            "title": "Duplicate policy",
+            "required": [
+              "policy"
+            ],
+            "properties": {
+              "amount": {
+                "type": "integer",
+                "title": "Amount",
+                "minimum": 0
+              },
+              "policy": {
+                "enum": [
+                  "ignore",
+                  "currency",
+                  "reroll",
+                  "copy_currency"
+                ],
+                "type": "string",
+                "title": "Policy"
+              },
+              "attempts": {
+                "type": "integer",
+                "title": "Attempts",
+                "minimum": 0,
+                "description": "Bounds a reroll; defaulted to 8."
+              },
+              "currency": {
+                "type": "string",
+                "title": "Currency",
+                "description": "Paid for a duplicate when the policy is currency or copy_currency."
+              },
+              "copy_item": {
+                "type": "string",
+                "title": "Copy item",
+                "description": "copy_currency only: the stackable item a duplicate grants one of. {id} is the drawn item's id after its first ':' (disc_copy:{id} turns disc:3010001 into disc_copy:3010001). Absent: the drawn item itself, which a possession cannot be, so a pool of possessions names one."
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      "title": "Pools"
+    }
+  },
+  "description": "Pools: cost, weighted entries with a rarity label, pity, duplicate policy and window. Read by services/economy (design/24 §2.1).",
+  "additionalProperties": false
+}

@@ -1,0 +1,414 @@
+{
+  "name": "balance.units",
+  "audience": "client",
+  "description": "Per-unit balance values, one row per unit.",
+  "schema": {
+    "schema_version": 1,
+    "created_by": "usr_admin",
+    "created_by_name": "Ana Ruiz",
+    "created_at": "2026-10-01T09:00:00Z",
+    "body": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "Units",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rows"],
+      "properties": {
+        "notes": {
+          "type": "string",
+          "title": "Notes"
+        },
+        "rows": {
+          "type": "array",
+          "title": "Units",
+          "x-otomo-key": "id",
+          "minItems": 1,
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "name", "role", "hp"],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "title": "ID",
+                "minimum": 1,
+                "readOnly": true
+              },
+              "name": {
+                "type": "string",
+                "title": "Name",
+                "minLength": 1
+              },
+              "role": {
+                "type": "string",
+                "title": "Role",
+                "enum": ["tank", "striker", "support"],
+                "enumNames": ["Tank", "Striker", "Support"]
+              },
+              "hp": {
+                "type": "integer",
+                "title": "HP",
+                "minimum": 1,
+                "maximum": 5000,
+                "description": "Hit points at level 1."
+              },
+              "speed": {
+                "type": "number",
+                "title": "Speed",
+                "minimum": 0,
+                "maximum": 20,
+                "default": 6
+              },
+              "flying": {
+                "type": "boolean",
+                "title": "Flying",
+                "default": false
+              },
+              "released": {
+                "type": "string",
+                "title": "Released",
+                "format": "date"
+              },
+              "tags": {
+                "type": "array",
+                "title": "Tags",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "abilityId": {
+                "type": "integer",
+                "title": "Ability",
+                "minimum": 1
+              },
+              "icon": {
+                "type": "string",
+                "title": "Icon",
+                "x-otomo-image": true,
+                "description": "A PNG or WebP portrait, shown as the row icon."
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "draft": {
+    "document": {
+      "notes": "Season 3 values.",
+      "rows": [
+        {
+          "id": 1,
+          "name": "Warden",
+          "role": "tank",
+          "hp": 1800,
+          "speed": 5.5,
+          "flying": false,
+          "released": "2026-01-10",
+          "tags": ["tank", "starter"],
+          "abilityId": 101,
+          "icon": "154670b3a282d5bd96e003a39d615e40d4399df5e8e1c56c23e7b02b7af94790"
+        },
+        {
+          "id": 2,
+          "name": "Lancer",
+          "role": "striker",
+          "hp": 900,
+          "speed": 8,
+          "flying": false,
+          "released": "2026-02-11",
+          "tags": ["striker", "starter"],
+          "abilityId": 102,
+          "icon": "bfe9d2fd3acf2d8111a99f0df3c899ec538a7b49a48c263d6c56e88a9e457f2a"
+        },
+        {
+          "id": 3,
+          "name": "Mender",
+          "role": "support",
+          "hp": 700,
+          "speed": 6,
+          "flying": false,
+          "released": "2026-03-12",
+          "tags": ["support", "starter"],
+          "abilityId": 103,
+          "icon": "84d0631acb0cceeac15aafbf4f18d7918bf1e44ccaea8113f07a343070ca334c"
+        },
+        {
+          "id": 4,
+          "name": "Scout",
+          "role": "striker",
+          "hp": 650,
+          "speed": 9.5,
+          "flying": false,
+          "released": "2026-04-13",
+          "tags": ["striker", "starter"],
+          "abilityId": 104,
+          "icon": "bfe9d2fd3acf2d8111a99f0df3c899ec538a7b49a48c263d6c56e88a9e457f2a"
+        },
+        {
+          "id": 5,
+          "name": "Bulwark",
+          "role": "tank",
+          "hp": 2100,
+          "speed": 4.5,
+          "flying": false,
+          "released": "2026-05-14",
+          "tags": ["tank"],
+          "abilityId": 105,
+          "icon": "154670b3a282d5bd96e003a39d615e40d4399df5e8e1c56c23e7b02b7af94790"
+        },
+        {
+          "id": 6,
+          "name": "Arbiter",
+          "role": "support",
+          "hp": 800,
+          "speed": 6.5,
+          "flying": false,
+          "released": "2026-06-15",
+          "tags": ["support"],
+          "abilityId": 106,
+          "icon": "84d0631acb0cceeac15aafbf4f18d7918bf1e44ccaea8113f07a343070ca334c"
+        },
+        {
+          "id": 7,
+          "name": "Courier",
+          "role": "striker",
+          "hp": 600,
+          "speed": 10,
+          "flying": false,
+          "released": "2026-07-16",
+          "tags": ["striker"],
+          "abilityId": 107,
+          "icon": "bfe9d2fd3acf2d8111a99f0df3c899ec538a7b49a48c263d6c56e88a9e457f2a"
+        },
+        {
+          "id": 8,
+          "name": "Sentinel",
+          "role": "tank",
+          "hp": 1900,
+          "speed": 5,
+          "flying": false,
+          "released": "2026-08-17",
+          "tags": ["tank"],
+          "abilityId": 108,
+          "icon": "154670b3a282d5bd96e003a39d615e40d4399df5e8e1c56c23e7b02b7af94790"
+        },
+        {
+          "id": 9,
+          "name": "Harrier",
+          "role": "striker",
+          "hp": 850,
+          "speed": 9,
+          "flying": true,
+          "released": "2026-09-18",
+          "tags": ["striker"],
+          "abilityId": 109,
+          "icon": "bfe9d2fd3acf2d8111a99f0df3c899ec538a7b49a48c263d6c56e88a9e457f2a"
+        },
+        {
+          "id": 10,
+          "name": "Oracle",
+          "role": "support",
+          "hp": 750,
+          "speed": 6,
+          "flying": false,
+          "released": "2026-01-10",
+          "tags": ["support"],
+          "abilityId": 110,
+          "icon": "84d0631acb0cceeac15aafbf4f18d7918bf1e44ccaea8113f07a343070ca334c"
+        },
+        {
+          "id": 11,
+          "name": "Sapper",
+          "role": "striker",
+          "hp": 950,
+          "speed": 7.5,
+          "flying": false,
+          "released": "2026-02-11",
+          "tags": ["striker"],
+          "abilityId": 111,
+          "icon": "bfe9d2fd3acf2d8111a99f0df3c899ec538a7b49a48c263d6c56e88a9e457f2a"
+        },
+        {
+          "id": 12,
+          "name": "Drifter",
+          "role": "support",
+          "hp": 720,
+          "speed": 8.5,
+          "flying": true,
+          "released": "2026-03-12",
+          "tags": ["support"],
+          "abilityId": 112,
+          "icon": "1806a4a6f67b1c5095cbe9a39401fe8cc57477e1c5ec8406b4a299a9a626c198"
+        }
+      ]
+    },
+    "revision": 4,
+    "base_version": 3,
+    "updated_by": "usr_liveops",
+    "updated_by_name": "Ben Okafor",
+    "updated_at": "2026-10-15T14:20:00Z",
+    "saves": []
+  },
+  "versions": [
+    {
+      "version": 3,
+      "schema_version": 1,
+      "message": "Season 3 unit values",
+      "created_by": "usr_liveops",
+      "created_by_name": "Ben Okafor",
+      "created_at": "2026-10-14T10:00:00Z",
+      "sha256": "7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e",
+      "document": {
+        "notes": "Season 3 values.",
+        "rows": [
+          {
+            "id": 1,
+            "name": "Warden",
+            "role": "tank",
+            "hp": 1800,
+            "speed": 5.5,
+            "flying": false,
+            "released": "2026-01-10",
+            "tags": ["tank", "starter"],
+            "abilityId": 101,
+            "icon": "154670b3a282d5bd96e003a39d615e40d4399df5e8e1c56c23e7b02b7af94790"
+          },
+          {
+            "id": 2,
+            "name": "Lancer",
+            "role": "striker",
+            "hp": 900,
+            "speed": 8,
+            "flying": false,
+            "released": "2026-02-11",
+            "tags": ["striker", "starter"],
+            "abilityId": 102,
+            "icon": "bfe9d2fd3acf2d8111a99f0df3c899ec538a7b49a48c263d6c56e88a9e457f2a"
+          },
+          {
+            "id": 3,
+            "name": "Mender",
+            "role": "support",
+            "hp": 700,
+            "speed": 6,
+            "flying": false,
+            "released": "2026-03-12",
+            "tags": ["support", "starter"],
+            "abilityId": 103,
+            "icon": "84d0631acb0cceeac15aafbf4f18d7918bf1e44ccaea8113f07a343070ca334c"
+          },
+          {
+            "id": 4,
+            "name": "Scout",
+            "role": "striker",
+            "hp": 650,
+            "speed": 9.5,
+            "flying": false,
+            "released": "2026-04-13",
+            "tags": ["striker", "starter"],
+            "abilityId": 104,
+            "icon": "bfe9d2fd3acf2d8111a99f0df3c899ec538a7b49a48c263d6c56e88a9e457f2a"
+          },
+          {
+            "id": 5,
+            "name": "Bulwark",
+            "role": "tank",
+            "hp": 2100,
+            "speed": 4.5,
+            "flying": false,
+            "released": "2026-05-14",
+            "tags": ["tank"],
+            "abilityId": 105,
+            "icon": "154670b3a282d5bd96e003a39d615e40d4399df5e8e1c56c23e7b02b7af94790"
+          },
+          {
+            "id": 6,
+            "name": "Arbiter",
+            "role": "support",
+            "hp": 800,
+            "speed": 6.5,
+            "flying": false,
+            "released": "2026-06-15",
+            "tags": ["support"],
+            "abilityId": 106,
+            "icon": "84d0631acb0cceeac15aafbf4f18d7918bf1e44ccaea8113f07a343070ca334c"
+          },
+          {
+            "id": 7,
+            "name": "Courier",
+            "role": "striker",
+            "hp": 600,
+            "speed": 10,
+            "flying": false,
+            "released": "2026-07-16",
+            "tags": ["striker"],
+            "abilityId": 107,
+            "icon": "bfe9d2fd3acf2d8111a99f0df3c899ec538a7b49a48c263d6c56e88a9e457f2a"
+          },
+          {
+            "id": 8,
+            "name": "Sentinel",
+            "role": "tank",
+            "hp": 1900,
+            "speed": 5,
+            "flying": false,
+            "released": "2026-08-17",
+            "tags": ["tank"],
+            "abilityId": 108,
+            "icon": "154670b3a282d5bd96e003a39d615e40d4399df5e8e1c56c23e7b02b7af94790"
+          },
+          {
+            "id": 9,
+            "name": "Harrier",
+            "role": "striker",
+            "hp": 850,
+            "speed": 9,
+            "flying": true,
+            "released": "2026-09-18",
+            "tags": ["striker"],
+            "abilityId": 109,
+            "icon": "bfe9d2fd3acf2d8111a99f0df3c899ec538a7b49a48c263d6c56e88a9e457f2a"
+          },
+          {
+            "id": 10,
+            "name": "Oracle",
+            "role": "support",
+            "hp": 750,
+            "speed": 6,
+            "flying": false,
+            "released": "2026-01-10",
+            "tags": ["support"],
+            "abilityId": 110,
+            "icon": "84d0631acb0cceeac15aafbf4f18d7918bf1e44ccaea8113f07a343070ca334c"
+          },
+          {
+            "id": 11,
+            "name": "Sapper",
+            "role": "striker",
+            "hp": 950,
+            "speed": 7.5,
+            "flying": false,
+            "released": "2026-02-11",
+            "tags": ["striker"],
+            "abilityId": 111,
+            "icon": "bfe9d2fd3acf2d8111a99f0df3c899ec538a7b49a48c263d6c56e88a9e457f2a"
+          },
+          {
+            "id": 12,
+            "name": "Drifter",
+            "role": "support",
+            "hp": 720,
+            "speed": 8.5,
+            "flying": true,
+            "released": "2026-03-12",
+            "tags": ["support"],
+            "abilityId": 112,
+            "icon": "1806a4a6f67b1c5095cbe9a39401fe8cc57477e1c5ec8406b4a299a9a626c198"
+          }
+        ]
+      }
+    }
+  ]
+}

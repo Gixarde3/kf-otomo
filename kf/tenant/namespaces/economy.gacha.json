@@ -1,0 +1,3737 @@
+{
+  "pools": [
+    {
+      "id": "disc.standard",
+      "cost": [
+        {
+          "amount": 150,
+          "currency": "jetcoin"
+        }
+      ],
+      "pity": {
+        "after": 70,
+        "rarity": "ur"
+      },
+      "window": {
+        "end": "",
+        "start": ""
+      },
+      "entries": [
+        {
+          "item": "disc:3010001",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010009",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010010",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010020",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010025",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010031",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010036",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010042",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010045",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010053",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010055",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010057",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010065",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010071",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010074",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010075",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010080",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010082",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010083",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010085",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010087",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010097",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010101",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010102",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010106",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010108",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010109",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010112",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010113",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010114",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010115",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010119",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010120",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010123",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010124",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010128",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010133",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010134",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010135",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010138",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010002",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010007",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010013",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010015",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010026",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010027",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010028",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010032",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010043",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010047",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010048",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010050",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010059",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010063",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010066",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010068",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010069",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010076",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010077",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010084",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010086",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010088",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010089",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010092",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010093",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010094",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010096",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010098",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010103",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010107",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010110",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010116",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010117",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010125",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010127",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010129",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010131",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010136",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010003",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010008",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010016",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010021",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010029",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010030",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010033",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010037",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010041",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010044",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010046",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010049",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010051",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010052",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010056",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010058",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010061",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010064",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010067",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010073",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010079",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010081",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010090",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010091",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010095",
+          "rarity": "r",
+          "weight": 96
+        },
+        {
+          "item": "disc:3010104",
+          "rarity": "r",
+          "weight": 96
+        },
+        {
+          "item": "disc:3010105",
+          "rarity": "r",
+          "weight": 96
+        },
+        {
+          "item": "disc:3010111",
+          "rarity": "r",
+          "weight": 96
+        },
+        {
+          "item": "disc:3010118",
+          "rarity": "r",
+          "weight": 96
+        },
+        {
+          "item": "disc:3010122",
+          "rarity": "r",
+          "weight": 96
+        },
+        {
+          "item": "disc:3010132",
+          "rarity": "r",
+          "weight": 96
+        },
+        {
+          "item": "disc:3010004",
+          "rarity": "n",
+          "weight": 205
+        },
+        {
+          "item": "disc:3010005",
+          "rarity": "n",
+          "weight": 205
+        },
+        {
+          "item": "disc:3010006",
+          "rarity": "n",
+          "weight": 205
+        },
+        {
+          "item": "disc:3010011",
+          "rarity": "n",
+          "weight": 205
+        },
+        {
+          "item": "disc:3010012",
+          "rarity": "n",
+          "weight": 205
+        },
+        {
+          "item": "disc:3010014",
+          "rarity": "n",
+          "weight": 205
+        },
+        {
+          "item": "disc:3010017",
+          "rarity": "n",
+          "weight": 205
+        },
+        {
+          "item": "disc:3010018",
+          "rarity": "n",
+          "weight": 205
+        },
+        {
+          "item": "disc:3010019",
+          "rarity": "n",
+          "weight": 205
+        },
+        {
+          "item": "disc:3010022",
+          "rarity": "n",
+          "weight": 205
+        },
+        {
+          "item": "disc:3010023",
+          "rarity": "n",
+          "weight": 205
+        },
+        {
+          "item": "disc:3010024",
+          "rarity": "n",
+          "weight": 205
+        },
+        {
+          "item": "disc:3010034",
+          "rarity": "n",
+          "weight": 204
+        },
+        {
+          "item": "disc:3010035",
+          "rarity": "n",
+          "weight": 204
+        },
+        {
+          "item": "disc:3010038",
+          "rarity": "n",
+          "weight": 204
+        },
+        {
+          "item": "disc:3010039",
+          "rarity": "n",
+          "weight": 204
+        },
+        {
+          "item": "disc:3010040",
+          "rarity": "n",
+          "weight": 204
+        },
+        {
+          "item": "disc:3010060",
+          "rarity": "n",
+          "weight": 204
+        },
+        {
+          "item": "disc:3010062",
+          "rarity": "n",
+          "weight": 204
+        },
+        {
+          "item": "disc:3010070",
+          "rarity": "n",
+          "weight": 204
+        },
+        {
+          "item": "disc:3010072",
+          "rarity": "n",
+          "weight": 204
+        },
+        {
+          "item": "disc:3010078",
+          "rarity": "n",
+          "weight": 204
+        }
+      ],
+      "duplicates": {
+        "policy": "copy_currency",
+        "currency": "disc_force",
+        "amount": 50,
+        "copy_item": "disc_copy:{id}"
+      }
+    },
+    {
+      "id": "disc.eleven",
+      "cost": [
+        {
+          "amount": 150,
+          "currency": "jetcoin"
+        }
+      ],
+      "pity": {
+        "after": 70,
+        "rarity": "ur"
+      },
+      "bundle": {
+        "count": 11,
+        "cost": [
+          {
+            "amount": 1650,
+            "currency": "jetcoin"
+          }
+        ]
+      },
+      "window": {
+        "end": "",
+        "start": ""
+      },
+      "entries": [
+        {
+          "item": "disc:3010001",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010009",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010010",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010020",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010025",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010031",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010036",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010042",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010045",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010053",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010055",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010057",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010065",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010071",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010074",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010075",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010080",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010082",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010083",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010085",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010087",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010097",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010101",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010102",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010106",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010108",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010109",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010112",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010113",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010114",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010115",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010119",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010120",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010123",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010124",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010128",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010133",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010134",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010135",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010138",
+          "rarity": "ur",
+          "weight": 25
+        },
+        {
+          "item": "disc:3010002",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010007",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010013",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010015",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010026",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010027",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010028",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010032",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010043",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010047",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010048",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010050",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010059",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010063",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010066",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010068",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010069",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010076",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010077",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010084",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010086",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010088",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010089",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010092",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010093",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010094",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010096",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010098",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010103",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010107",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010110",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010116",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010117",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010125",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010127",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010129",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010131",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010136",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010003",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010008",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010016",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010021",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010029",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010030",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010033",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010037",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010041",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010044",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010046",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010049",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010051",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010052",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010056",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010058",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010061",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010064",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010067",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010073",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010079",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010081",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010090",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010091",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010095",
+          "rarity": "r",
+          "weight": 96
+        },
+        {
+          "item": "disc:3010104",
+          "rarity": "r",
+          "weight": 96
+        },
+        {
+          "item": "disc:3010105",
+          "rarity": "r",
+          "weight": 96
+        },
+        {
+          "item": "disc:3010111",
+          "rarity": "r",
+          "weight": 96
+        },
+        {
+          "item": "disc:3010118",
+          "rarity": "r",
+          "weight": 96
+        },
+        {
+          "item": "disc:3010122",
+          "rarity": "r",
+          "weight": 96
+        },
+        {
+          "item": "disc:3010132",
+          "rarity": "r",
+          "weight": 96
+        },
+        {
+          "item": "disc:3010004",
+          "rarity": "n",
+          "weight": 205
+        },
+        {
+          "item": "disc:3010005",
+          "rarity": "n",
+          "weight": 205
+        },
+        {
+          "item": "disc:3010006",
+          "rarity": "n",
+          "weight": 205
+        },
+        {
+          "item": "disc:3010011",
+          "rarity": "n",
+          "weight": 205
+        },
+        {
+          "item": "disc:3010012",
+          "rarity": "n",
+          "weight": 205
+        },
+        {
+          "item": "disc:3010014",
+          "rarity": "n",
+          "weight": 205
+        },
+        {
+          "item": "disc:3010017",
+          "rarity": "n",
+          "weight": 205
+        },
+        {
+          "item": "disc:3010018",
+          "rarity": "n",
+          "weight": 205
+        },
+        {
+          "item": "disc:3010019",
+          "rarity": "n",
+          "weight": 205
+        },
+        {
+          "item": "disc:3010022",
+          "rarity": "n",
+          "weight": 205
+        },
+        {
+          "item": "disc:3010023",
+          "rarity": "n",
+          "weight": 205
+        },
+        {
+          "item": "disc:3010024",
+          "rarity": "n",
+          "weight": 205
+        },
+        {
+          "item": "disc:3010034",
+          "rarity": "n",
+          "weight": 204
+        },
+        {
+          "item": "disc:3010035",
+          "rarity": "n",
+          "weight": 204
+        },
+        {
+          "item": "disc:3010038",
+          "rarity": "n",
+          "weight": 204
+        },
+        {
+          "item": "disc:3010039",
+          "rarity": "n",
+          "weight": 204
+        },
+        {
+          "item": "disc:3010040",
+          "rarity": "n",
+          "weight": 204
+        },
+        {
+          "item": "disc:3010060",
+          "rarity": "n",
+          "weight": 204
+        },
+        {
+          "item": "disc:3010062",
+          "rarity": "n",
+          "weight": 204
+        },
+        {
+          "item": "disc:3010070",
+          "rarity": "n",
+          "weight": 204
+        },
+        {
+          "item": "disc:3010072",
+          "rarity": "n",
+          "weight": 204
+        },
+        {
+          "item": "disc:3010078",
+          "rarity": "n",
+          "weight": 204
+        }
+      ],
+      "duplicates": {
+        "policy": "copy_currency",
+        "currency": "disc_force",
+        "amount": 50,
+        "copy_item": "disc_copy:{id}"
+      }
+    },
+    {
+      "id": "cosmetic.standard",
+      "cost": [
+        {
+          "amount": 1,
+          "currency": "kicker_ticket"
+        }
+      ],
+      "pity": {
+        "after": 40,
+        "rarity": "legendary"
+      },
+      "window": {
+        "end": "",
+        "start": ""
+      },
+      "entries": [
+        {
+          "item": "skin:2010201",
+          "rarity": "common",
+          "weight": 171
+        },
+        {
+          "item": "skin:2010301",
+          "rarity": "common",
+          "weight": 171
+        },
+        {
+          "item": "skin:2010401",
+          "rarity": "common",
+          "weight": 171
+        },
+        {
+          "item": "skin:2020201",
+          "rarity": "common",
+          "weight": 171
+        },
+        {
+          "item": "skin:2020301",
+          "rarity": "common",
+          "weight": 171
+        },
+        {
+          "item": "skin:2020401",
+          "rarity": "common",
+          "weight": 171
+        },
+        {
+          "item": "skin:2030201",
+          "rarity": "common",
+          "weight": 171
+        },
+        {
+          "item": "skin:2030301",
+          "rarity": "common",
+          "weight": 171
+        },
+        {
+          "item": "skin:2030401",
+          "rarity": "common",
+          "weight": 171
+        },
+        {
+          "item": "skin:2040201",
+          "rarity": "common",
+          "weight": 171
+        },
+        {
+          "item": "skin:2040301",
+          "rarity": "common",
+          "weight": 171
+        },
+        {
+          "item": "skin:2040401",
+          "rarity": "common",
+          "weight": 171
+        },
+        {
+          "item": "skin:2050201",
+          "rarity": "common",
+          "weight": 171
+        },
+        {
+          "item": "skin:2050301",
+          "rarity": "common",
+          "weight": 171
+        },
+        {
+          "item": "skin:2050401",
+          "rarity": "common",
+          "weight": 171
+        },
+        {
+          "item": "skin:2060201",
+          "rarity": "common",
+          "weight": 171
+        },
+        {
+          "item": "skin:2060301",
+          "rarity": "common",
+          "weight": 171
+        },
+        {
+          "item": "skin:2060401",
+          "rarity": "common",
+          "weight": 171
+        },
+        {
+          "item": "skin:2070201",
+          "rarity": "common",
+          "weight": 171
+        },
+        {
+          "item": "skin:2070301",
+          "rarity": "common",
+          "weight": 171
+        },
+        {
+          "item": "skin:2070401",
+          "rarity": "common",
+          "weight": 171
+        },
+        {
+          "item": "skin:2080201",
+          "rarity": "common",
+          "weight": 171
+        },
+        {
+          "item": "skin:2080301",
+          "rarity": "common",
+          "weight": 171
+        },
+        {
+          "item": "skin:2080401",
+          "rarity": "common",
+          "weight": 171
+        },
+        {
+          "item": "skin:2090201",
+          "rarity": "common",
+          "weight": 171
+        },
+        {
+          "item": "skin:2090301",
+          "rarity": "common",
+          "weight": 171
+        },
+        {
+          "item": "skin:2090401",
+          "rarity": "common",
+          "weight": 171
+        },
+        {
+          "item": "skin:2100201",
+          "rarity": "common",
+          "weight": 171
+        },
+        {
+          "item": "skin:2100301",
+          "rarity": "common",
+          "weight": 171
+        },
+        {
+          "item": "skin:2100401",
+          "rarity": "common",
+          "weight": 171
+        },
+        {
+          "item": "skin:2110201",
+          "rarity": "common",
+          "weight": 170
+        },
+        {
+          "item": "skin:2110301",
+          "rarity": "common",
+          "weight": 170
+        },
+        {
+          "item": "skin:2110401",
+          "rarity": "common",
+          "weight": 170
+        },
+        {
+          "item": "skin:2120201",
+          "rarity": "common",
+          "weight": 170
+        },
+        {
+          "item": "skin:2120301",
+          "rarity": "common",
+          "weight": 170
+        },
+        {
+          "item": "skin:2120401",
+          "rarity": "common",
+          "weight": 170
+        },
+        {
+          "item": "skin:2130201",
+          "rarity": "common",
+          "weight": 170
+        },
+        {
+          "item": "skin:2130301",
+          "rarity": "common",
+          "weight": 170
+        },
+        {
+          "item": "skin:2130401",
+          "rarity": "common",
+          "weight": 170
+        },
+        {
+          "item": "skin:2140201",
+          "rarity": "common",
+          "weight": 170
+        },
+        {
+          "item": "skin:2140301",
+          "rarity": "common",
+          "weight": 170
+        },
+        {
+          "item": "skin:2010501",
+          "rarity": "rare",
+          "weight": 68
+        },
+        {
+          "item": "skin:2010601",
+          "rarity": "rare",
+          "weight": 68
+        },
+        {
+          "item": "skin:2010701",
+          "rarity": "rare",
+          "weight": 68
+        },
+        {
+          "item": "skin:2020501",
+          "rarity": "rare",
+          "weight": 68
+        },
+        {
+          "item": "skin:2020601",
+          "rarity": "rare",
+          "weight": 68
+        },
+        {
+          "item": "skin:2020701",
+          "rarity": "rare",
+          "weight": 68
+        },
+        {
+          "item": "skin:2030501",
+          "rarity": "rare",
+          "weight": 68
+        },
+        {
+          "item": "skin:2030601",
+          "rarity": "rare",
+          "weight": 68
+        },
+        {
+          "item": "skin:2030701",
+          "rarity": "rare",
+          "weight": 68
+        },
+        {
+          "item": "skin:2040501",
+          "rarity": "rare",
+          "weight": 68
+        },
+        {
+          "item": "skin:2040601",
+          "rarity": "rare",
+          "weight": 68
+        },
+        {
+          "item": "skin:2040701",
+          "rarity": "rare",
+          "weight": 68
+        },
+        {
+          "item": "skin:2050501",
+          "rarity": "rare",
+          "weight": 68
+        },
+        {
+          "item": "skin:2050601",
+          "rarity": "rare",
+          "weight": 68
+        },
+        {
+          "item": "skin:2050701",
+          "rarity": "rare",
+          "weight": 68
+        },
+        {
+          "item": "skin:2060501",
+          "rarity": "rare",
+          "weight": 68
+        },
+        {
+          "item": "skin:2060601",
+          "rarity": "rare",
+          "weight": 68
+        },
+        {
+          "item": "skin:2060701",
+          "rarity": "rare",
+          "weight": 68
+        },
+        {
+          "item": "skin:2070501",
+          "rarity": "rare",
+          "weight": 68
+        },
+        {
+          "item": "skin:2070601",
+          "rarity": "rare",
+          "weight": 68
+        },
+        {
+          "item": "skin:2070701",
+          "rarity": "rare",
+          "weight": 68
+        },
+        {
+          "item": "skin:2080501",
+          "rarity": "rare",
+          "weight": 67
+        },
+        {
+          "item": "skin:2080601",
+          "rarity": "rare",
+          "weight": 67
+        },
+        {
+          "item": "skin:2080701",
+          "rarity": "rare",
+          "weight": 67
+        },
+        {
+          "item": "skin:2090501",
+          "rarity": "rare",
+          "weight": 67
+        },
+        {
+          "item": "skin:2090601",
+          "rarity": "rare",
+          "weight": 67
+        },
+        {
+          "item": "skin:2090701",
+          "rarity": "rare",
+          "weight": 67
+        },
+        {
+          "item": "skin:2100501",
+          "rarity": "rare",
+          "weight": 67
+        },
+        {
+          "item": "skin:2100601",
+          "rarity": "rare",
+          "weight": 67
+        },
+        {
+          "item": "skin:2100701",
+          "rarity": "rare",
+          "weight": 67
+        },
+        {
+          "item": "skin:2110501",
+          "rarity": "rare",
+          "weight": 67
+        },
+        {
+          "item": "skin:2110601",
+          "rarity": "rare",
+          "weight": 67
+        },
+        {
+          "item": "skin:2110701",
+          "rarity": "rare",
+          "weight": 67
+        },
+        {
+          "item": "skin:2120501",
+          "rarity": "rare",
+          "weight": 67
+        },
+        {
+          "item": "skin:2120601",
+          "rarity": "rare",
+          "weight": 67
+        },
+        {
+          "item": "skin:2120701",
+          "rarity": "rare",
+          "weight": 67
+        },
+        {
+          "item": "skin:2130701",
+          "rarity": "rare",
+          "weight": 67
+        },
+        {
+          "item": "skin:2035101",
+          "rarity": "legendary",
+          "weight": 42
+        },
+        {
+          "item": "skin:2035201",
+          "rarity": "legendary",
+          "weight": 42
+        },
+        {
+          "item": "skin:2045101",
+          "rarity": "legendary",
+          "weight": 42
+        },
+        {
+          "item": "skin:2065101",
+          "rarity": "legendary",
+          "weight": 42
+        },
+        {
+          "item": "skin:2075101",
+          "rarity": "legendary",
+          "weight": 42
+        },
+        {
+          "item": "skin:2075201",
+          "rarity": "legendary",
+          "weight": 42
+        },
+        {
+          "item": "skin:2085101",
+          "rarity": "legendary",
+          "weight": 42
+        },
+        {
+          "item": "skin:2085201",
+          "rarity": "legendary",
+          "weight": 42
+        },
+        {
+          "item": "skin:2095101",
+          "rarity": "legendary",
+          "weight": 41
+        },
+        {
+          "item": "skin:2105101",
+          "rarity": "legendary",
+          "weight": 41
+        },
+        {
+          "item": "skin:2115101",
+          "rarity": "legendary",
+          "weight": 41
+        },
+        {
+          "item": "skin:2145101",
+          "rarity": "legendary",
+          "weight": 41
+        }
+      ],
+      "duplicates": {
+        "amount": 100,
+        "policy": "currency",
+        "currency": "jetcoin"
+      }
+    },
+    {
+      "id": "capsule.wooden",
+      "cost": [
+        {
+          "amount": 1,
+          "currency": "capsule_wooden"
+        }
+      ],
+      "pity": {
+        "after": 0,
+        "rarity": "sr"
+      },
+      "window": {
+        "end": "",
+        "start": ""
+      },
+      "entries": [
+        {
+          "item": "disc:3010002",
+          "rarity": "sr",
+          "weight": 14
+        },
+        {
+          "item": "disc:3010007",
+          "rarity": "sr",
+          "weight": 14
+        },
+        {
+          "item": "disc:3010013",
+          "rarity": "sr",
+          "weight": 14
+        },
+        {
+          "item": "disc:3010015",
+          "rarity": "sr",
+          "weight": 14
+        },
+        {
+          "item": "disc:3010026",
+          "rarity": "sr",
+          "weight": 14
+        },
+        {
+          "item": "disc:3010027",
+          "rarity": "sr",
+          "weight": 14
+        },
+        {
+          "item": "disc:3010028",
+          "rarity": "sr",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010032",
+          "rarity": "sr",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010043",
+          "rarity": "sr",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010047",
+          "rarity": "sr",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010048",
+          "rarity": "sr",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010050",
+          "rarity": "sr",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010059",
+          "rarity": "sr",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010063",
+          "rarity": "sr",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010066",
+          "rarity": "sr",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010068",
+          "rarity": "sr",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010069",
+          "rarity": "sr",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010076",
+          "rarity": "sr",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010077",
+          "rarity": "sr",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010084",
+          "rarity": "sr",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010086",
+          "rarity": "sr",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010088",
+          "rarity": "sr",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010089",
+          "rarity": "sr",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010092",
+          "rarity": "sr",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010093",
+          "rarity": "sr",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010094",
+          "rarity": "sr",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010096",
+          "rarity": "sr",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010098",
+          "rarity": "sr",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010103",
+          "rarity": "sr",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010107",
+          "rarity": "sr",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010110",
+          "rarity": "sr",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010116",
+          "rarity": "sr",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010117",
+          "rarity": "sr",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010125",
+          "rarity": "sr",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010127",
+          "rarity": "sr",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010129",
+          "rarity": "sr",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010131",
+          "rarity": "sr",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010136",
+          "rarity": "sr",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010003",
+          "rarity": "r",
+          "weight": 81
+        },
+        {
+          "item": "disc:3010008",
+          "rarity": "r",
+          "weight": 81
+        },
+        {
+          "item": "disc:3010016",
+          "rarity": "r",
+          "weight": 81
+        },
+        {
+          "item": "disc:3010021",
+          "rarity": "r",
+          "weight": 81
+        },
+        {
+          "item": "disc:3010029",
+          "rarity": "r",
+          "weight": 81
+        },
+        {
+          "item": "disc:3010030",
+          "rarity": "r",
+          "weight": 81
+        },
+        {
+          "item": "disc:3010033",
+          "rarity": "r",
+          "weight": 81
+        },
+        {
+          "item": "disc:3010037",
+          "rarity": "r",
+          "weight": 81
+        },
+        {
+          "item": "disc:3010041",
+          "rarity": "r",
+          "weight": 81
+        },
+        {
+          "item": "disc:3010044",
+          "rarity": "r",
+          "weight": 81
+        },
+        {
+          "item": "disc:3010046",
+          "rarity": "r",
+          "weight": 81
+        },
+        {
+          "item": "disc:3010049",
+          "rarity": "r",
+          "weight": 81
+        },
+        {
+          "item": "disc:3010051",
+          "rarity": "r",
+          "weight": 81
+        },
+        {
+          "item": "disc:3010052",
+          "rarity": "r",
+          "weight": 81
+        },
+        {
+          "item": "disc:3010056",
+          "rarity": "r",
+          "weight": 81
+        },
+        {
+          "item": "disc:3010058",
+          "rarity": "r",
+          "weight": 81
+        },
+        {
+          "item": "disc:3010061",
+          "rarity": "r",
+          "weight": 81
+        },
+        {
+          "item": "disc:3010064",
+          "rarity": "r",
+          "weight": 81
+        },
+        {
+          "item": "disc:3010067",
+          "rarity": "r",
+          "weight": 81
+        },
+        {
+          "item": "disc:3010073",
+          "rarity": "r",
+          "weight": 81
+        },
+        {
+          "item": "disc:3010079",
+          "rarity": "r",
+          "weight": 80
+        },
+        {
+          "item": "disc:3010081",
+          "rarity": "r",
+          "weight": 80
+        },
+        {
+          "item": "disc:3010090",
+          "rarity": "r",
+          "weight": 80
+        },
+        {
+          "item": "disc:3010091",
+          "rarity": "r",
+          "weight": 80
+        },
+        {
+          "item": "disc:3010095",
+          "rarity": "r",
+          "weight": 80
+        },
+        {
+          "item": "disc:3010104",
+          "rarity": "r",
+          "weight": 80
+        },
+        {
+          "item": "disc:3010105",
+          "rarity": "r",
+          "weight": 80
+        },
+        {
+          "item": "disc:3010111",
+          "rarity": "r",
+          "weight": 80
+        },
+        {
+          "item": "disc:3010118",
+          "rarity": "r",
+          "weight": 80
+        },
+        {
+          "item": "disc:3010122",
+          "rarity": "r",
+          "weight": 80
+        },
+        {
+          "item": "disc:3010132",
+          "rarity": "r",
+          "weight": 80
+        },
+        {
+          "item": "disc:3010004",
+          "rarity": "n",
+          "weight": 319
+        },
+        {
+          "item": "disc:3010005",
+          "rarity": "n",
+          "weight": 319
+        },
+        {
+          "item": "disc:3010006",
+          "rarity": "n",
+          "weight": 319
+        },
+        {
+          "item": "disc:3010011",
+          "rarity": "n",
+          "weight": 319
+        },
+        {
+          "item": "disc:3010012",
+          "rarity": "n",
+          "weight": 318
+        },
+        {
+          "item": "disc:3010014",
+          "rarity": "n",
+          "weight": 318
+        },
+        {
+          "item": "disc:3010017",
+          "rarity": "n",
+          "weight": 318
+        },
+        {
+          "item": "disc:3010018",
+          "rarity": "n",
+          "weight": 318
+        },
+        {
+          "item": "disc:3010019",
+          "rarity": "n",
+          "weight": 318
+        },
+        {
+          "item": "disc:3010022",
+          "rarity": "n",
+          "weight": 318
+        },
+        {
+          "item": "disc:3010023",
+          "rarity": "n",
+          "weight": 318
+        },
+        {
+          "item": "disc:3010024",
+          "rarity": "n",
+          "weight": 318
+        },
+        {
+          "item": "disc:3010034",
+          "rarity": "n",
+          "weight": 318
+        },
+        {
+          "item": "disc:3010035",
+          "rarity": "n",
+          "weight": 318
+        },
+        {
+          "item": "disc:3010038",
+          "rarity": "n",
+          "weight": 318
+        },
+        {
+          "item": "disc:3010039",
+          "rarity": "n",
+          "weight": 318
+        },
+        {
+          "item": "disc:3010040",
+          "rarity": "n",
+          "weight": 318
+        },
+        {
+          "item": "disc:3010060",
+          "rarity": "n",
+          "weight": 318
+        },
+        {
+          "item": "disc:3010062",
+          "rarity": "n",
+          "weight": 318
+        },
+        {
+          "item": "disc:3010070",
+          "rarity": "n",
+          "weight": 318
+        },
+        {
+          "item": "disc:3010072",
+          "rarity": "n",
+          "weight": 318
+        },
+        {
+          "item": "disc:3010078",
+          "rarity": "n",
+          "weight": 318
+        }
+      ],
+      "duplicates": {
+        "policy": "copy_currency",
+        "currency": "disc_force",
+        "amount": 25,
+        "copy_item": "disc_copy:{id}"
+      }
+    },
+    {
+      "id": "capsule.standard",
+      "cost": [
+        {
+          "amount": 1,
+          "currency": "capsule_standard"
+        }
+      ],
+      "pity": {
+        "after": 0,
+        "rarity": "ur"
+      },
+      "window": {
+        "end": "",
+        "start": ""
+      },
+      "entries": [
+        {
+          "item": "disc:3010001",
+          "rarity": "ur",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010009",
+          "rarity": "ur",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010010",
+          "rarity": "ur",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010020",
+          "rarity": "ur",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010025",
+          "rarity": "ur",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010031",
+          "rarity": "ur",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010036",
+          "rarity": "ur",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010042",
+          "rarity": "ur",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010045",
+          "rarity": "ur",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010053",
+          "rarity": "ur",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010055",
+          "rarity": "ur",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010057",
+          "rarity": "ur",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010065",
+          "rarity": "ur",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010071",
+          "rarity": "ur",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010074",
+          "rarity": "ur",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010075",
+          "rarity": "ur",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010080",
+          "rarity": "ur",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010082",
+          "rarity": "ur",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010083",
+          "rarity": "ur",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010085",
+          "rarity": "ur",
+          "weight": 13
+        },
+        {
+          "item": "disc:3010087",
+          "rarity": "ur",
+          "weight": 12
+        },
+        {
+          "item": "disc:3010097",
+          "rarity": "ur",
+          "weight": 12
+        },
+        {
+          "item": "disc:3010101",
+          "rarity": "ur",
+          "weight": 12
+        },
+        {
+          "item": "disc:3010102",
+          "rarity": "ur",
+          "weight": 12
+        },
+        {
+          "item": "disc:3010106",
+          "rarity": "ur",
+          "weight": 12
+        },
+        {
+          "item": "disc:3010108",
+          "rarity": "ur",
+          "weight": 12
+        },
+        {
+          "item": "disc:3010109",
+          "rarity": "ur",
+          "weight": 12
+        },
+        {
+          "item": "disc:3010112",
+          "rarity": "ur",
+          "weight": 12
+        },
+        {
+          "item": "disc:3010113",
+          "rarity": "ur",
+          "weight": 12
+        },
+        {
+          "item": "disc:3010114",
+          "rarity": "ur",
+          "weight": 12
+        },
+        {
+          "item": "disc:3010115",
+          "rarity": "ur",
+          "weight": 12
+        },
+        {
+          "item": "disc:3010119",
+          "rarity": "ur",
+          "weight": 12
+        },
+        {
+          "item": "disc:3010120",
+          "rarity": "ur",
+          "weight": 12
+        },
+        {
+          "item": "disc:3010123",
+          "rarity": "ur",
+          "weight": 12
+        },
+        {
+          "item": "disc:3010124",
+          "rarity": "ur",
+          "weight": 12
+        },
+        {
+          "item": "disc:3010128",
+          "rarity": "ur",
+          "weight": 12
+        },
+        {
+          "item": "disc:3010133",
+          "rarity": "ur",
+          "weight": 12
+        },
+        {
+          "item": "disc:3010134",
+          "rarity": "ur",
+          "weight": 12
+        },
+        {
+          "item": "disc:3010135",
+          "rarity": "ur",
+          "weight": 12
+        },
+        {
+          "item": "disc:3010138",
+          "rarity": "ur",
+          "weight": 12
+        },
+        {
+          "item": "disc:3010002",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010007",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010013",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010015",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010026",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010027",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010028",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010032",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010043",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010047",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010048",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010050",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010059",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010063",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010066",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010068",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010069",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010076",
+          "rarity": "sr",
+          "weight": 40
+        },
+        {
+          "item": "disc:3010077",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010084",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010086",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010088",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010089",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010092",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010093",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010094",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010096",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010098",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010103",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010107",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010110",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010116",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010117",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010125",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010127",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010129",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010131",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010136",
+          "rarity": "sr",
+          "weight": 39
+        },
+        {
+          "item": "disc:3010003",
+          "rarity": "r",
+          "weight": 113
+        },
+        {
+          "item": "disc:3010008",
+          "rarity": "r",
+          "weight": 113
+        },
+        {
+          "item": "disc:3010016",
+          "rarity": "r",
+          "weight": 113
+        },
+        {
+          "item": "disc:3010021",
+          "rarity": "r",
+          "weight": 113
+        },
+        {
+          "item": "disc:3010029",
+          "rarity": "r",
+          "weight": 113
+        },
+        {
+          "item": "disc:3010030",
+          "rarity": "r",
+          "weight": 113
+        },
+        {
+          "item": "disc:3010033",
+          "rarity": "r",
+          "weight": 113
+        },
+        {
+          "item": "disc:3010037",
+          "rarity": "r",
+          "weight": 113
+        },
+        {
+          "item": "disc:3010041",
+          "rarity": "r",
+          "weight": 113
+        },
+        {
+          "item": "disc:3010044",
+          "rarity": "r",
+          "weight": 113
+        },
+        {
+          "item": "disc:3010046",
+          "rarity": "r",
+          "weight": 113
+        },
+        {
+          "item": "disc:3010049",
+          "rarity": "r",
+          "weight": 113
+        },
+        {
+          "item": "disc:3010051",
+          "rarity": "r",
+          "weight": 113
+        },
+        {
+          "item": "disc:3010052",
+          "rarity": "r",
+          "weight": 113
+        },
+        {
+          "item": "disc:3010056",
+          "rarity": "r",
+          "weight": 113
+        },
+        {
+          "item": "disc:3010058",
+          "rarity": "r",
+          "weight": 113
+        },
+        {
+          "item": "disc:3010061",
+          "rarity": "r",
+          "weight": 113
+        },
+        {
+          "item": "disc:3010064",
+          "rarity": "r",
+          "weight": 113
+        },
+        {
+          "item": "disc:3010067",
+          "rarity": "r",
+          "weight": 113
+        },
+        {
+          "item": "disc:3010073",
+          "rarity": "r",
+          "weight": 113
+        },
+        {
+          "item": "disc:3010079",
+          "rarity": "r",
+          "weight": 113
+        },
+        {
+          "item": "disc:3010081",
+          "rarity": "r",
+          "weight": 113
+        },
+        {
+          "item": "disc:3010090",
+          "rarity": "r",
+          "weight": 113
+        },
+        {
+          "item": "disc:3010091",
+          "rarity": "r",
+          "weight": 113
+        },
+        {
+          "item": "disc:3010095",
+          "rarity": "r",
+          "weight": 113
+        },
+        {
+          "item": "disc:3010104",
+          "rarity": "r",
+          "weight": 113
+        },
+        {
+          "item": "disc:3010105",
+          "rarity": "r",
+          "weight": 113
+        },
+        {
+          "item": "disc:3010111",
+          "rarity": "r",
+          "weight": 113
+        },
+        {
+          "item": "disc:3010118",
+          "rarity": "r",
+          "weight": 112
+        },
+        {
+          "item": "disc:3010122",
+          "rarity": "r",
+          "weight": 112
+        },
+        {
+          "item": "disc:3010132",
+          "rarity": "r",
+          "weight": 112
+        },
+        {
+          "item": "disc:3010004",
+          "rarity": "n",
+          "weight": 205
+        },
+        {
+          "item": "disc:3010005",
+          "rarity": "n",
+          "weight": 205
+        },
+        {
+          "item": "disc:3010006",
+          "rarity": "n",
+          "weight": 205
+        },
+        {
+          "item": "disc:3010011",
+          "rarity": "n",
+          "weight": 205
+        },
+        {
+          "item": "disc:3010012",
+          "rarity": "n",
+          "weight": 205
+        },
+        {
+          "item": "disc:3010014",
+          "rarity": "n",
+          "weight": 205
+        },
+        {
+          "item": "disc:3010017",
+          "rarity": "n",
+          "weight": 205
+        },
+        {
+          "item": "disc:3010018",
+          "rarity": "n",
+          "weight": 205
+        },
+        {
+          "item": "disc:3010019",
+          "rarity": "n",
+          "weight": 205
+        },
+        {
+          "item": "disc:3010022",
+          "rarity": "n",
+          "weight": 205
+        },
+        {
+          "item": "disc:3010023",
+          "rarity": "n",
+          "weight": 205
+        },
+        {
+          "item": "disc:3010024",
+          "rarity": "n",
+          "weight": 205
+        },
+        {
+          "item": "disc:3010034",
+          "rarity": "n",
+          "weight": 204
+        },
+        {
+          "item": "disc:3010035",
+          "rarity": "n",
+          "weight": 204
+        },
+        {
+          "item": "disc:3010038",
+          "rarity": "n",
+          "weight": 204
+        },
+        {
+          "item": "disc:3010039",
+          "rarity": "n",
+          "weight": 204
+        },
+        {
+          "item": "disc:3010040",
+          "rarity": "n",
+          "weight": 204
+        },
+        {
+          "item": "disc:3010060",
+          "rarity": "n",
+          "weight": 204
+        },
+        {
+          "item": "disc:3010062",
+          "rarity": "n",
+          "weight": 204
+        },
+        {
+          "item": "disc:3010070",
+          "rarity": "n",
+          "weight": 204
+        },
+        {
+          "item": "disc:3010072",
+          "rarity": "n",
+          "weight": 204
+        },
+        {
+          "item": "disc:3010078",
+          "rarity": "n",
+          "weight": 204
+        }
+      ],
+      "duplicates": {
+        "policy": "copy_currency",
+        "currency": "disc_force",
+        "amount": 25,
+        "copy_item": "disc_copy:{id}"
+      }
+    },
+    {
+      "id": "capsule.golden",
+      "cost": [
+        {
+          "amount": 1,
+          "currency": "capsule_golden"
+        }
+      ],
+      "pity": {
+        "after": 0,
+        "rarity": "ur"
+      },
+      "window": {
+        "end": "",
+        "start": ""
+      },
+      "entries": [
+        {
+          "item": "disc:3010001",
+          "rarity": "ur",
+          "weight": 50
+        },
+        {
+          "item": "disc:3010009",
+          "rarity": "ur",
+          "weight": 50
+        },
+        {
+          "item": "disc:3010010",
+          "rarity": "ur",
+          "weight": 50
+        },
+        {
+          "item": "disc:3010020",
+          "rarity": "ur",
+          "weight": 50
+        },
+        {
+          "item": "disc:3010025",
+          "rarity": "ur",
+          "weight": 50
+        },
+        {
+          "item": "disc:3010031",
+          "rarity": "ur",
+          "weight": 50
+        },
+        {
+          "item": "disc:3010036",
+          "rarity": "ur",
+          "weight": 50
+        },
+        {
+          "item": "disc:3010042",
+          "rarity": "ur",
+          "weight": 50
+        },
+        {
+          "item": "disc:3010045",
+          "rarity": "ur",
+          "weight": 50
+        },
+        {
+          "item": "disc:3010053",
+          "rarity": "ur",
+          "weight": 50
+        },
+        {
+          "item": "disc:3010055",
+          "rarity": "ur",
+          "weight": 50
+        },
+        {
+          "item": "disc:3010057",
+          "rarity": "ur",
+          "weight": 50
+        },
+        {
+          "item": "disc:3010065",
+          "rarity": "ur",
+          "weight": 50
+        },
+        {
+          "item": "disc:3010071",
+          "rarity": "ur",
+          "weight": 50
+        },
+        {
+          "item": "disc:3010074",
+          "rarity": "ur",
+          "weight": 50
+        },
+        {
+          "item": "disc:3010075",
+          "rarity": "ur",
+          "weight": 50
+        },
+        {
+          "item": "disc:3010080",
+          "rarity": "ur",
+          "weight": 50
+        },
+        {
+          "item": "disc:3010082",
+          "rarity": "ur",
+          "weight": 50
+        },
+        {
+          "item": "disc:3010083",
+          "rarity": "ur",
+          "weight": 50
+        },
+        {
+          "item": "disc:3010085",
+          "rarity": "ur",
+          "weight": 50
+        },
+        {
+          "item": "disc:3010087",
+          "rarity": "ur",
+          "weight": 50
+        },
+        {
+          "item": "disc:3010097",
+          "rarity": "ur",
+          "weight": 50
+        },
+        {
+          "item": "disc:3010101",
+          "rarity": "ur",
+          "weight": 50
+        },
+        {
+          "item": "disc:3010102",
+          "rarity": "ur",
+          "weight": 50
+        },
+        {
+          "item": "disc:3010106",
+          "rarity": "ur",
+          "weight": 50
+        },
+        {
+          "item": "disc:3010108",
+          "rarity": "ur",
+          "weight": 50
+        },
+        {
+          "item": "disc:3010109",
+          "rarity": "ur",
+          "weight": 50
+        },
+        {
+          "item": "disc:3010112",
+          "rarity": "ur",
+          "weight": 50
+        },
+        {
+          "item": "disc:3010113",
+          "rarity": "ur",
+          "weight": 50
+        },
+        {
+          "item": "disc:3010114",
+          "rarity": "ur",
+          "weight": 50
+        },
+        {
+          "item": "disc:3010115",
+          "rarity": "ur",
+          "weight": 50
+        },
+        {
+          "item": "disc:3010119",
+          "rarity": "ur",
+          "weight": 50
+        },
+        {
+          "item": "disc:3010120",
+          "rarity": "ur",
+          "weight": 50
+        },
+        {
+          "item": "disc:3010123",
+          "rarity": "ur",
+          "weight": 50
+        },
+        {
+          "item": "disc:3010124",
+          "rarity": "ur",
+          "weight": 50
+        },
+        {
+          "item": "disc:3010128",
+          "rarity": "ur",
+          "weight": 50
+        },
+        {
+          "item": "disc:3010133",
+          "rarity": "ur",
+          "weight": 50
+        },
+        {
+          "item": "disc:3010134",
+          "rarity": "ur",
+          "weight": 50
+        },
+        {
+          "item": "disc:3010135",
+          "rarity": "ur",
+          "weight": 50
+        },
+        {
+          "item": "disc:3010138",
+          "rarity": "ur",
+          "weight": 50
+        },
+        {
+          "item": "disc:3010002",
+          "rarity": "sr",
+          "weight": 79
+        },
+        {
+          "item": "disc:3010007",
+          "rarity": "sr",
+          "weight": 79
+        },
+        {
+          "item": "disc:3010013",
+          "rarity": "sr",
+          "weight": 79
+        },
+        {
+          "item": "disc:3010015",
+          "rarity": "sr",
+          "weight": 79
+        },
+        {
+          "item": "disc:3010026",
+          "rarity": "sr",
+          "weight": 79
+        },
+        {
+          "item": "disc:3010027",
+          "rarity": "sr",
+          "weight": 79
+        },
+        {
+          "item": "disc:3010028",
+          "rarity": "sr",
+          "weight": 79
+        },
+        {
+          "item": "disc:3010032",
+          "rarity": "sr",
+          "weight": 79
+        },
+        {
+          "item": "disc:3010043",
+          "rarity": "sr",
+          "weight": 79
+        },
+        {
+          "item": "disc:3010047",
+          "rarity": "sr",
+          "weight": 79
+        },
+        {
+          "item": "disc:3010048",
+          "rarity": "sr",
+          "weight": 79
+        },
+        {
+          "item": "disc:3010050",
+          "rarity": "sr",
+          "weight": 79
+        },
+        {
+          "item": "disc:3010059",
+          "rarity": "sr",
+          "weight": 79
+        },
+        {
+          "item": "disc:3010063",
+          "rarity": "sr",
+          "weight": 79
+        },
+        {
+          "item": "disc:3010066",
+          "rarity": "sr",
+          "weight": 79
+        },
+        {
+          "item": "disc:3010068",
+          "rarity": "sr",
+          "weight": 79
+        },
+        {
+          "item": "disc:3010069",
+          "rarity": "sr",
+          "weight": 79
+        },
+        {
+          "item": "disc:3010076",
+          "rarity": "sr",
+          "weight": 79
+        },
+        {
+          "item": "disc:3010077",
+          "rarity": "sr",
+          "weight": 79
+        },
+        {
+          "item": "disc:3010084",
+          "rarity": "sr",
+          "weight": 79
+        },
+        {
+          "item": "disc:3010086",
+          "rarity": "sr",
+          "weight": 79
+        },
+        {
+          "item": "disc:3010088",
+          "rarity": "sr",
+          "weight": 79
+        },
+        {
+          "item": "disc:3010089",
+          "rarity": "sr",
+          "weight": 79
+        },
+        {
+          "item": "disc:3010092",
+          "rarity": "sr",
+          "weight": 79
+        },
+        {
+          "item": "disc:3010093",
+          "rarity": "sr",
+          "weight": 79
+        },
+        {
+          "item": "disc:3010094",
+          "rarity": "sr",
+          "weight": 79
+        },
+        {
+          "item": "disc:3010096",
+          "rarity": "sr",
+          "weight": 79
+        },
+        {
+          "item": "disc:3010098",
+          "rarity": "sr",
+          "weight": 79
+        },
+        {
+          "item": "disc:3010103",
+          "rarity": "sr",
+          "weight": 79
+        },
+        {
+          "item": "disc:3010107",
+          "rarity": "sr",
+          "weight": 79
+        },
+        {
+          "item": "disc:3010110",
+          "rarity": "sr",
+          "weight": 79
+        },
+        {
+          "item": "disc:3010116",
+          "rarity": "sr",
+          "weight": 79
+        },
+        {
+          "item": "disc:3010117",
+          "rarity": "sr",
+          "weight": 79
+        },
+        {
+          "item": "disc:3010125",
+          "rarity": "sr",
+          "weight": 79
+        },
+        {
+          "item": "disc:3010127",
+          "rarity": "sr",
+          "weight": 79
+        },
+        {
+          "item": "disc:3010129",
+          "rarity": "sr",
+          "weight": 79
+        },
+        {
+          "item": "disc:3010131",
+          "rarity": "sr",
+          "weight": 78
+        },
+        {
+          "item": "disc:3010136",
+          "rarity": "sr",
+          "weight": 78
+        },
+        {
+          "item": "disc:3010003",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010008",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010016",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010021",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010029",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010030",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010033",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010037",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010041",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010044",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010046",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010049",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010051",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010052",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010056",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010058",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010061",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010064",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010067",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010073",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010079",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010081",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010090",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010091",
+          "rarity": "r",
+          "weight": 97
+        },
+        {
+          "item": "disc:3010095",
+          "rarity": "r",
+          "weight": 96
+        },
+        {
+          "item": "disc:3010104",
+          "rarity": "r",
+          "weight": 96
+        },
+        {
+          "item": "disc:3010105",
+          "rarity": "r",
+          "weight": 96
+        },
+        {
+          "item": "disc:3010111",
+          "rarity": "r",
+          "weight": 96
+        },
+        {
+          "item": "disc:3010118",
+          "rarity": "r",
+          "weight": 96
+        },
+        {
+          "item": "disc:3010122",
+          "rarity": "r",
+          "weight": 96
+        },
+        {
+          "item": "disc:3010132",
+          "rarity": "r",
+          "weight": 96
+        },
+        {
+          "item": "disc:3010004",
+          "rarity": "n",
+          "weight": 91
+        },
+        {
+          "item": "disc:3010005",
+          "rarity": "n",
+          "weight": 91
+        },
+        {
+          "item": "disc:3010006",
+          "rarity": "n",
+          "weight": 91
+        },
+        {
+          "item": "disc:3010011",
+          "rarity": "n",
+          "weight": 91
+        },
+        {
+          "item": "disc:3010012",
+          "rarity": "n",
+          "weight": 91
+        },
+        {
+          "item": "disc:3010014",
+          "rarity": "n",
+          "weight": 91
+        },
+        {
+          "item": "disc:3010017",
+          "rarity": "n",
+          "weight": 91
+        },
+        {
+          "item": "disc:3010018",
+          "rarity": "n",
+          "weight": 91
+        },
+        {
+          "item": "disc:3010019",
+          "rarity": "n",
+          "weight": 91
+        },
+        {
+          "item": "disc:3010022",
+          "rarity": "n",
+          "weight": 91
+        },
+        {
+          "item": "disc:3010023",
+          "rarity": "n",
+          "weight": 91
+        },
+        {
+          "item": "disc:3010024",
+          "rarity": "n",
+          "weight": 91
+        },
+        {
+          "item": "disc:3010034",
+          "rarity": "n",
+          "weight": 91
+        },
+        {
+          "item": "disc:3010035",
+          "rarity": "n",
+          "weight": 91
+        },
+        {
+          "item": "disc:3010038",
+          "rarity": "n",
+          "weight": 91
+        },
+        {
+          "item": "disc:3010039",
+          "rarity": "n",
+          "weight": 91
+        },
+        {
+          "item": "disc:3010040",
+          "rarity": "n",
+          "weight": 91
+        },
+        {
+          "item": "disc:3010060",
+          "rarity": "n",
+          "weight": 91
+        },
+        {
+          "item": "disc:3010062",
+          "rarity": "n",
+          "weight": 91
+        },
+        {
+          "item": "disc:3010070",
+          "rarity": "n",
+          "weight": 91
+        },
+        {
+          "item": "disc:3010072",
+          "rarity": "n",
+          "weight": 90
+        },
+        {
+          "item": "disc:3010078",
+          "rarity": "n",
+          "weight": 90
+        }
+      ],
+      "duplicates": {
+        "policy": "copy_currency",
+        "currency": "disc_force",
+        "amount": 25,
+        "copy_item": "disc_copy:{id}"
+      }
+    },
+    {
+      "id": "capsule.festival",
+      "cost": [
+        {
+          "amount": 1,
+          "currency": "capsule_festival"
+        }
+      ],
+      "pity": {
+        "after": 0,
+        "rarity": "ur"
+      },
+      "window": {
+        "end": "",
+        "start": ""
+      },
+      "entries": [
+        {
+          "item": "disc:3010102",
+          "rarity": "ur",
+          "weight": 10
+        },
+        {
+          "item": "disc:3010112",
+          "rarity": "ur",
+          "weight": 10
+        },
+        {
+          "item": "disc:3010120",
+          "rarity": "ur",
+          "weight": 10
+        },
+        {
+          "item": "disc:3010116",
+          "rarity": "sr",
+          "weight": 35
+        },
+        {
+          "item": "disc:3010094",
+          "rarity": "sr",
+          "weight": 35
+        }
+      ],
+      "duplicates": {
+        "policy": "copy_currency",
+        "currency": "disc_force",
+        "amount": 25,
+        "copy_item": "disc_copy:{id}"
+      }
+    }
+  ]
+}

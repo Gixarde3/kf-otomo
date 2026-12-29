@@ -1,0 +1,8 @@
+{
+  "active_version": 1,
+  "lifetime_seconds": 0,
+  "ready_policy": "free",
+  "versions": {
+    "1": { "type": "object" }
+  }
+}

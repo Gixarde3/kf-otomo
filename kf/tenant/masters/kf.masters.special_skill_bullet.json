@@ -1,0 +1,1 @@
+{"rows":[{"actionType":0,"distance":300,"endType":1,"homingAngle":0,"id":4,"loopSeId":0,"removeOnOwnerDeadFlag":true,"resourcePath":"","specialSkillId":4,"speed":25},{"actionType":1,"distance":60,"endType":0,"homingAngle":90,"id":6,"loopSeId":0,"removeOnOwnerDeadFlag":true,"resourcePath":"effect/ss/ef_ss_006_001/ef_ss_006_001","specialSkillId":6,"speed":45}]}

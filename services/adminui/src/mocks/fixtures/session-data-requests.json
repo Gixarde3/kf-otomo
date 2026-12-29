@@ -1,0 +1,174 @@
+[
+  {
+    "request_id": "7a0e0000-0000-4000-8000-0000000000a1",
+    "player_id": "0a7e0000-0000-4000-8000-000000000001",
+    "kind": "export",
+    "origin": "player",
+    "state": "done",
+    "not_before": "2026-11-20T09:00:00Z",
+    "created_at": "2026-11-20T09:00:00Z",
+    "updated_at": "2026-11-20T09:00:41Z",
+    "finished_at": "2026-11-20T09:00:41Z",
+    "bundle_available": true,
+    "bundle_expires_at": "2099-11-27T09:00:41Z",
+    "cancellable": false,
+    "requested_by": "0a7e0000-0000-4000-8000-000000000001",
+    "requested_by_name": "",
+    "attempts": 1,
+    "steps": [
+      {
+        "service": "auth",
+        "state": "done",
+        "attempts": 1,
+        "outcome": { "exported_bytes": 1840 },
+        "finished_at": "2026-11-20T09:00:10Z"
+      },
+      {
+        "service": "session",
+        "state": "done",
+        "attempts": 1,
+        "outcome": { "exported_bytes": 5120 },
+        "finished_at": "2026-11-20T09:00:12Z"
+      },
+      {
+        "service": "economy",
+        "state": "done",
+        "attempts": 1,
+        "outcome": { "exported_bytes": 22311 },
+        "finished_at": "2026-11-20T09:00:20Z"
+      },
+      {
+        "service": "chat",
+        "state": "done",
+        "attempts": 1,
+        "outcome": { "exported_bytes": 903 },
+        "finished_at": "2026-11-20T09:00:25Z"
+      },
+      {
+        "service": "matchmaker",
+        "state": "done",
+        "attempts": 1,
+        "outcome": { "exported_bytes": 412 },
+        "finished_at": "2026-11-20T09:00:30Z"
+      },
+      {
+        "service": "patch",
+        "state": "done",
+        "attempts": 1,
+        "outcome": { "exported_bytes": 96 },
+        "finished_at": "2026-11-20T09:00:35Z"
+      },
+      {
+        "service": "telemetry",
+        "state": "skipped",
+        "attempts": 1,
+        "outcome": { "skipped": "not configured on this deployment" },
+        "finished_at": "2026-11-20T09:00:41Z"
+      }
+    ]
+  },
+  {
+    "request_id": "7a0e0000-0000-4000-8000-0000000000a2",
+    "player_id": "0a7e0000-0000-4000-8000-000000000002",
+    "kind": "erase",
+    "origin": "staff",
+    "state": "failed",
+    "not_before": "2026-11-22T14:00:00Z",
+    "created_at": "2026-11-22T14:00:00Z",
+    "updated_at": "2026-11-22T15:10:00Z",
+    "finished_at": "2026-11-22T15:10:00Z",
+    "bundle_available": false,
+    "bundle_expires_at": null,
+    "cancellable": false,
+    "requested_by": "usr_admin",
+    "requested_by_name": "Admin",
+    "reason": "erasure requested by the player by email",
+    "attempts": 10,
+    "last_error": "economy: DELETE /internal/economy/subjects/...: economy answered 503",
+    "steps": [
+      {
+        "service": "chat",
+        "state": "done",
+        "attempts": 1,
+        "outcome": {
+          "schema_version": 1,
+          "service": "chat",
+          "actions": [{ "table": "chat_message", "rule": "deleted", "rows": 41 }]
+        },
+        "finished_at": "2026-11-22T14:00:05Z"
+      },
+      {
+        "service": "matchmaker",
+        "state": "done",
+        "attempts": 1,
+        "outcome": {
+          "schema_version": 1,
+          "service": "matchmaker",
+          "actions": [
+            { "table": "queue_entry", "rule": "deleted", "rows": 0 },
+            {
+              "table": "match_player",
+              "rule": "anonymised",
+              "rows": 12,
+              "note": "other players' match history stays coherent"
+            }
+          ]
+        },
+        "finished_at": "2026-11-22T14:00:07Z"
+      },
+      {
+        "service": "patch",
+        "state": "done",
+        "attempts": 1,
+        "outcome": {
+          "schema_version": 1,
+          "service": "patch",
+          "actions": [{ "table": "recording", "rule": "deleted", "rows": 2 }]
+        },
+        "finished_at": "2026-11-22T14:00:09Z"
+      },
+      {
+        "service": "telemetry",
+        "state": "skipped",
+        "attempts": 1,
+        "outcome": { "skipped": "not configured on this deployment" },
+        "finished_at": "2026-11-22T14:00:09Z"
+      },
+      {
+        "service": "economy",
+        "state": "failed",
+        "attempts": 10,
+        "last_error": "economy answered 503",
+        "finished_at": "2026-11-22T15:10:00Z"
+      },
+      { "service": "session", "state": "pending", "attempts": 0, "finished_at": null },
+      { "service": "auth", "state": "pending", "attempts": 0, "finished_at": null }
+    ]
+  },
+  {
+    "request_id": "7a0e0000-0000-4000-8000-0000000000a3",
+    "player_id": "0a7e0000-0000-4000-8000-000000000001",
+    "kind": "erase",
+    "origin": "player",
+    "state": "queued",
+    "not_before": "2099-11-28T08:00:00Z",
+    "created_at": "2026-11-25T08:00:00Z",
+    "updated_at": "2026-11-25T08:00:00Z",
+    "finished_at": null,
+    "bundle_available": false,
+    "bundle_expires_at": null,
+    "cancellable": true,
+    "requested_by": "0a7e0000-0000-4000-8000-000000000001",
+    "requested_by_name": "",
+    "attempts": 0,
+    "steps": [
+      { "service": "chat", "state": "pending", "attempts": 0, "finished_at": null },
+      { "service": "matchmaker", "state": "pending", "attempts": 0, "finished_at": null },
+      { "service": "patch", "state": "pending", "attempts": 0, "finished_at": null },
+      { "service": "telemetry", "state": "pending", "attempts": 0, "finished_at": null },
+      { "service": "economy", "state": "pending", "attempts": 0, "finished_at": null },
+      { "service": "session", "state": "pending", "attempts": 0, "finished_at": null },
+      { "service": "auth", "state": "pending", "attempts": 0, "finished_at": null }
+    ]
+  }
+]

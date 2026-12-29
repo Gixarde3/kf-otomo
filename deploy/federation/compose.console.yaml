@@ -1,0 +1,30 @@
+# Console federation, the CONSOLE side (design/48-console-federation-and-multi-host.md §4,
+# docs/guide/federate-deployments.md): this stack's console operates other control planes, each in its
+# own jurisdiction, and sees their operational data only. Layered over deploy/compose.yaml by naming
+# it in deploy/.env (with any other extra file, space-separated):
+#
+#     OTOMO_COMPOSE_FILES=federation/compose.console.yaml
+#
+# with the `fleet` profile on (COMPOSE_PROFILES): members enrol with this control plane's fleet CA,
+# through its regional link listener.
+#
+# The fleet service keeps one directory current for gateway_dev: the members and the serials of their
+# certificates, the CA bundle, and the console's own client certificate, re-issued every few days.
+# It is the one directory the fleet service writes, and gateway_dev reads it. Create it once, owned by
+# the services' uid:
+#
+#     sudo install -d -m 700 -o 65532 -g 65532 deploy/secrets/federation/console
+
+services:
+  fleet:
+    environment:
+      FLEET_FEDERATION_DIR: /run/secrets/federation/console
+      FLEET_FEDERATION_CERT_LIFETIME: ${FLEET_FEDERATION_CERT_LIFETIME:-2160h}
+    volumes:
+      - ./secrets/federation/console:/run/secrets/federation/console
+
+  gateway_dev:
+    environment:
+      GATEWAY_DEV_FEDERATION_CONSOLE_DIR: /run/secrets/federation/console
+    volumes:
+      - ./secrets/federation/console:/run/secrets/federation/console:ro

@@ -1,0 +1,7 @@
+{
+  "transport": "enet-direct",
+  "region": "sg",
+  "endpoint": { "host": "203.0.113.7", "port": 27015 },
+  "credential": { "kind": "placement_claim", "value": "eyJhbGciOiJFZERTQSJ9.e30.c2ln", "expires_at": "2026-10-27T10:00:30Z" },
+  "meta": { "tick_rate": 30 }
+}

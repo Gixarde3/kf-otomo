@@ -1,0 +1,4 @@
+{
+  "audience": "server",
+  "description": "Hook bindings for the economy: which of the studio's own HTTPS services the economy calls before a grant, a purchase or a gacha spend and after a match result, signed with a named secret, with a timeout and an explicit fail-open (allow) or fail-closed (block) choice. A hook can only lower a payout, never raise one or skip a cap. Read only by the economy service; never reaches a client. Seeded empty."
+}

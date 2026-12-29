@@ -1,0 +1,135 @@
+{
+  "type": "object",
+  "$defs": {
+    "grant": {
+      "type": "object",
+      "required": [
+        "amount"
+      ],
+      "properties": {
+        "item": {
+          "type": "string",
+          "title": "Item"
+        },
+        "amount": {
+          "type": "integer",
+          "title": "Amount",
+          "minimum": 1
+        },
+        "currency": {
+          "type": "string",
+          "title": "Currency"
+        }
+      },
+      "additionalProperties": false
+    },
+    "currency_grant": {
+      "type": "object",
+      "required": [
+        "currency",
+        "amount"
+      ],
+      "properties": {
+        "amount": {
+          "type": "integer",
+          "title": "Amount",
+          "minimum": 1
+        },
+        "currency": {
+          "type": "string",
+          "title": "Currency"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "title": "economy.shop",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "required": [
+    "offers"
+  ],
+  "properties": {
+    "offers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "cost",
+          "grants",
+          "limit",
+          "window"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Offer id"
+          },
+          "cost": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/currency_grant"
+            },
+            "title": "Cost",
+            "minItems": 1
+          },
+          "limit": {
+            "type": "object",
+            "title": "Per-player limit",
+            "required": [
+              "count",
+              "window"
+            ],
+            "properties": {
+              "count": {
+                "type": "integer",
+                "title": "Count",
+                "minimum": 0,
+                "description": "0 means unlimited."
+              },
+              "window": {
+                "type": "string",
+                "title": "Window",
+                "description": "A Go duration, e.g. 168h."
+              }
+            },
+            "additionalProperties": false
+          },
+          "grants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/grant"
+            },
+            "title": "Grants",
+            "minItems": 1
+          },
+          "window": {
+            "type": "object",
+            "title": "Availability window",
+            "required": [
+              "start",
+              "end"
+            ],
+            "properties": {
+              "end": {
+                "type": "string",
+                "title": "End (RFC 3339)",
+                "description": "Empty for open."
+              },
+              "start": {
+                "type": "string",
+                "title": "Start (RFC 3339)",
+                "description": "Empty for open."
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      "title": "Offers"
+    }
+  },
+  "description": "Offers: what a player can buy, for what, how often, and when. Read by services/economy (design/24 §2.1).",
+  "additionalProperties": false
+}

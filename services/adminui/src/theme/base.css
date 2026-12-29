@@ -1,0 +1,157 @@
+/* Typography and the global look of Ionic's own elements.
+ *
+ * Tokens carry every value; this file only says where they apply. Fonts are the
+ * @fontsource-variable packages, bundled by Vite, so nothing is fetched from a
+ * CDN (the console runs on private networks). */
+
+@import '@fontsource-variable/nunito';
+@import '@fontsource-variable/inter';
+
+html {
+  font-family: var(--ds-font-body);
+  font-size: 16px;
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  font-family: var(--ds-font-body);
+  font-size: var(--ds-font-size-md);
+  line-height: var(--ds-line-height-normal);
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--ds-font-heading);
+  letter-spacing: -0.01em;
+}
+
+/* Metrics and table figures line up in columns. */
+.ds-num,
+td,
+time {
+  font-variant-numeric: tabular-nums;
+}
+
+a {
+  color: var(--ds-accent);
+}
+
+/* Buttons. The primary button is the one place the brand gradient is a
+ * background. Hover and press shift the gradient rather than add a new colour. */
+ion-button {
+  --border-radius: var(--ds-radius-md);
+  --box-shadow: none;
+  font-family: var(--ds-font-heading);
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+ion-button.button-solid:not([color]),
+ion-button.button-solid[color='primary'] {
+  --background: var(--ds-gradient-brand);
+  --background-hover: var(--ds-gradient-brand);
+  --background-activated: var(--ds-gradient-brand);
+  --background-focused: var(--ds-gradient-brand);
+  --color: var(--ds-accent-contrast);
+  --box-shadow: var(--ds-shadow-1);
+}
+
+ion-button.button-solid:not([color]):hover,
+ion-button.button-solid[color='primary']:hover {
+  filter: brightness(1.06);
+}
+
+ion-button.button-clear:not([color]),
+ion-button.button-outline:not([color]) {
+  --color: var(--ds-accent);
+}
+
+ion-button.button-outline {
+  --border-color: var(--ds-border-strong);
+  --border-width: 1px;
+}
+
+ion-button.button-outline[color='danger'] {
+  --border-color: var(--ds-danger);
+}
+
+ion-button:focus-visible {
+  outline: none;
+}
+
+ion-card {
+  border-radius: var(--ds-radius-lg);
+  box-shadow: var(--ds-shadow-1);
+  border: 1px solid var(--ds-border);
+  margin: 0;
+}
+
+ion-toolbar {
+  --border-width: 0;
+}
+
+/* The page's own header band: Ionic's toolbar carries only the menu button. */
+ion-header ion-toolbar {
+  --min-height: 2.75rem;
+}
+
+ion-header.header-md::after {
+  display: none;
+}
+
+/* Most pages' toolbar holds only the menu button, which opens the drawer below the
+ * split-pane breakpoint. Above it the menu is always visible, so that empty band
+ * is dropped rather than left as a strip of nothing. A header that carries
+ * anything else (the namespace editor's tabs) stays, as does every modal's. */
+@media (min-width: 768px) {
+  ion-router-outlet ion-header:has(> ion-toolbar > ion-menu-button:only-child) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* A text field is a visible box, not a bare underline. Ionic draws an item with an
+ * input as a line; this gives it the same outline as every other control. */
+ion-item:has(> ion-input) {
+  --background: var(--ds-surface);
+  --inner-border-width: 0;
+  --padding-start: var(--ds-space-3);
+  --padding-end: var(--ds-space-3);
+  border: 1px solid var(--ds-border-strong);
+  border-radius: var(--ds-radius-md);
+  margin-bottom: var(--ds-space-3);
+}
+
+ion-item:has(> ion-input.has-focus) {
+  border-color: var(--ds-accent);
+  box-shadow: var(--ds-focus-ring);
+}
+
+/* The sign-in family: a soft brand-tinted corner on the page background. */
+ion-content.auth-content {
+  --background: var(--ds-wash), var(--ds-bg);
+}
+
+ion-content.auth-content ion-card-content {
+  padding: var(--ds-space-5) var(--ds-space-5) var(--ds-space-6);
+}
+
+ion-content.auth-content .page-header {
+  margin-bottom: var(--ds-space-4);
+}
+
+ion-content.auth-content .page-header__row {
+  justify-content: center;
+  text-align: center;
+}

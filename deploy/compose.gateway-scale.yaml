@@ -1,0 +1,19 @@
+# Run the player gateway as several copies (design/38-replica-audit.md, gateway).
+#
+# A published host port can be held by one container only, so the second copy of a
+# gateway that publishes ${GATEWAY_PORT} would fail to start. This file removes that
+# port and nothing else; everything else the copies need is already in compose.yaml:
+# no fixed address, the edges reach `gateway:8080` by name over otomo-edge, and auth
+# trusts X-Forwarded-For from otomo-gateway's whole dynamic range.
+#
+# Applied on top of compose.yaml (deploy/docs/SCALING.md has the procedure):
+#   docker compose --env-file .env --env-file .rendered/profile.env \
+#     -f compose.yaml -f compose.gateway-scale.yaml up -d --scale gateway=3
+#
+# Without the port, nothing on the host reaches the gateway at 127.0.0.1:8080:
+# smoke-player-login.sh needs it, and smoke-release.sh must then be given the public
+# base URL (its default). A plain deploy/scripts/up.sh returns to one copy with the port.
+# `!reset` needs Docker Compose 2.24 or later.
+services:
+  gateway:
+    ports: !reset []

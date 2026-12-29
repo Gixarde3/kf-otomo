@@ -1,0 +1,4 @@
+{
+  "audience": "server",
+  "description": "The instance's declared extension fields on a player: a JSON Schema for the ext document, and the expression indexes to build over it."
+}

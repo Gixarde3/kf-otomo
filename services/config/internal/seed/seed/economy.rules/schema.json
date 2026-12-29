@@ -1,0 +1,909 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Economy rules",
+  "description": "What the economy service may hold and pay. A caller names a reward class and never an amount; the amount, the ceiling and the entitlement guards all come from this document. The service validates it again when it loads a release (cross-references the schema cannot express, such as a kind's allowed class being a declared class) and keeps the last good rules if a release is refused. `examples` holds one document that also uses entitlement_triggers; it assumes economy.tasks declares a match_end fact with won (boolean) and score (integer) fields, so it is documentation, not the seed.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "currencies",
+    "classes"
+  ],
+  "properties": {
+    "currencies": {
+      "type": "array",
+      "title": "Currencies",
+      "description": "The currency codes the economy will hold. A currency not listed here is refused everywhere.",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9._-]{1,64}$"
+      }
+    },
+    "items": {
+      "type": "array",
+      "title": "Items",
+      "description": "The item catalogue. An item not listed here cannot be granted, held or consumed.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Item id",
+            "description": "The item's opaque id.",
+            "pattern": "^[a-z0-9._:-]{1,128}$"
+          },
+          "stackable": {
+            "type": "boolean",
+            "title": "Stackable",
+            "description": "True for a quantity of identical items, false for a possession that is held one at a time."
+          },
+          "max_stack": {
+            "type": "integer",
+            "title": "Largest stack",
+            "description": "The most of a stackable item one player may hold; 0 or absent means no cap. Must be absent or 0 for an item that is not stackable.",
+            "minimum": 0
+          },
+          "display_slot": {
+            "type": "string",
+            "title": "Display slot",
+            "description": "The slot of a player's card this item may be shown in, as published by session.rules. Absent means the item is not displayable.",
+            "pattern": "^[a-z][a-z0-9_]{0,31}$"
+          }
+        }
+      }
+    },
+    "item_attrs": {
+      "type": "object",
+      "title": "Item attributes",
+      "description": "The state an instance hangs on a possession, beyond its quantity: a level, a wear value, a cooldown. Each key declares one attribute, which game servers then write through the economy's items routes. Absent keeps the default set (level and counter, integers from 0, and available_at, a timestamp). When present it is the whole set: anything not listed here is refused with 422 attr_unknown, and `{}` declares none. At most 16. Removing an attribute later does not erase it from possessions that already hold it: it is still returned as stored, but can no longer be written or advanced.",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9_]{0,31}$"
+      },
+      "maxProperties": 16,
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "title": "Type",
+            "description": "integer can be set, bounded and advanced by a positive amount; timestamp holds an RFC 3339 instant (stored in UTC to the second) and can be set or cleared.",
+            "enum": [
+              "integer",
+              "timestamp"
+            ]
+          },
+          "min": {
+            "type": "integer",
+            "title": "Lowest value",
+            "description": "Integers only. A write below it is refused. Absent means no bound other than -1000000000.",
+            "minimum": -1000000000,
+            "maximum": 1000000000
+          },
+          "max": {
+            "type": "integer",
+            "title": "Highest value",
+            "description": "Integers only. A write above it, or an advance past it, is refused. Must not be below min. Absent means no bound other than 1000000000.",
+            "minimum": -1000000000,
+            "maximum": 1000000000
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "description": "For whoever reads this document. Reaches no log line and no client.",
+            "maxLength": 280
+          }
+        }
+      }
+    },
+    "instances": {
+      "type": "object",
+      "title": "Instanced items",
+      "description": "Items a player may hold several copies of, each copy its own inventory row with attributes the economy rolls when the copy is granted and raises when the player upgrades it (design 33). Absent means no item is instanced. An item listed under `items` must be declared in `items` above with stackable false; every attribute named under `fields` must be an integer attribute of `item_attrs`; a kind is a number and a group is a label, and what either means is the game's. Everything here is disclosed to players by GET /api/player/economy/instances/rules, the way a pool's weights are. The service checks the cross-references when it loads a release and refuses the whole release, naming the field, when one fails.",
+      "additionalProperties": false,
+      "required": [
+        "max_per_item",
+        "fields",
+        "tiers",
+        "kinds",
+        "materials",
+        "upgrade",
+        "items"
+      ],
+      "properties": {
+        "max_per_item": {
+          "type": "integer",
+          "title": "Copies per item",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "The most copies of one instanced item a player may hold. A grant or a roll that would pass it is refused with 409 instance_limit and charges nothing."
+        },
+        "fields": {
+          "type": "object",
+          "title": "Attribute names",
+          "description": "Which item_attrs hold a copy's state: its level, its primary stat (a kind and a value) and each secondary slot (a kind and a value). A kind of 0 is an empty slot.",
+          "additionalProperties": false,
+          "required": [
+            "level",
+            "primary",
+            "secondary"
+          ],
+          "properties": {
+            "level": {
+              "type": "string",
+              "title": "Level attribute",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$"
+            },
+            "primary": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "value"
+              ],
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "title": "Kind attribute",
+                  "pattern": "^[a-z][a-z0-9_]{0,31}$"
+                },
+                "value": {
+                  "type": "string",
+                  "title": "Value attribute",
+                  "pattern": "^[a-z][a-z0-9_]{0,31}$"
+                }
+              }
+            },
+            "secondary": {
+              "type": "array",
+              "title": "Secondary slots",
+              "minItems": 1,
+              "maxItems": 6,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind",
+                  "value"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "title": "Kind attribute",
+                    "pattern": "^[a-z][a-z0-9_]{0,31}$"
+                  },
+                  "value": {
+                    "type": "string",
+                    "title": "Value attribute",
+                    "pattern": "^[a-z][a-z0-9_]{0,31}$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tiers": {
+          "type": "array",
+          "title": "Rise tiers",
+          "minItems": 1,
+          "maxItems": 16,
+          "description": "When a level-up raises a secondary stat, it gains the kind's step times one of these percentages, drawn uniformly.",
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          }
+        },
+        "kinds": {
+          "type": "object",
+          "title": "Kinds",
+          "description": "Every kind of stat a copy may carry, keyed by its number. A kind with primary_start may be an item's primary; a kind with start may be a secondary. Values are integers in whatever unit the game reads them in.",
+          "propertyNames": {
+            "pattern": "^[1-9][0-9]{0,8}$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "group",
+              "max"
+            ],
+            "properties": {
+              "group": {
+                "type": "string",
+                "title": "Group",
+                "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                "description": "A label materials and item scales refer to."
+              },
+              "primary_start": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000000000
+                },
+                "title": "Primary start band",
+                "description": "[lowest, highest] value a fresh copy's primary of this kind starts at, before the item's scale. The lowest is at least 1."
+              },
+              "primary_step": {
+                "type": "integer",
+                "title": "Primary step",
+                "minimum": 0,
+                "maximum": 1000000000,
+                "description": "What the primary gains every level, before the item's scale."
+              },
+              "start": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000000000
+                },
+                "title": "Secondary start band",
+                "description": "[lowest, highest] value a secondary of this kind starts at, before the item's scale. The lowest is at least 1."
+              },
+              "step": {
+                "type": "integer",
+                "title": "Secondary step",
+                "minimum": 1,
+                "maximum": 1000000000,
+                "description": "What one rise adds at tier 100, before the item's scale."
+              },
+              "max": {
+                "type": "integer",
+                "title": "Cap",
+                "minimum": 1,
+                "maximum": 1000000000,
+                "description": "The most this kind may hold, before the item's scale. It must fit the value attributes' max."
+              }
+            }
+          }
+        },
+        "materials": {
+          "type": "object",
+          "title": "Upgrade materials",
+          "description": "The stackable items an upgrade spends, keyed by item id. `amount` is how much one unit adds to a pot's total; `affinity` is how strongly the material pulls the secondary roll towards a group of kinds or a single kind.",
+          "propertyNames": {
+            "pattern": "^[a-z0-9._:-]{1,128}$"
+          },
+          "maxProperties": 32,
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "amount"
+            ],
+            "properties": {
+              "amount": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000
+              },
+              "affinity": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "weight"
+                  ],
+                  "properties": {
+                    "group": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+                    },
+                    "kind": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "weight": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 1000
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "upgrade": {
+          "type": "object",
+          "title": "Upgrading",
+          "description": "Level L to L+1 costs cost.base + cost.step x L in material amounts, and a pot must total the cost of a whole number of levels. A secondary's weight in a level's roll is base_weight x T + affinity_gain x the pot's affinity for it, T being the pot's total. Every unlock_every levels an empty secondary slot is filled instead of one being raised (0 never unlocks).",
+          "additionalProperties": false,
+          "required": [
+            "max_level",
+            "cost",
+            "base_weight"
+          ],
+          "properties": {
+            "max_level": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "cost": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "base"
+              ],
+              "properties": {
+                "base": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000
+                },
+                "step": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100
+                }
+              }
+            },
+            "base_weight": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000
+            },
+            "affinity_gain": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000
+            },
+            "unlock_every": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            }
+          }
+        },
+        "items": {
+          "type": "object",
+          "title": "Instanced items",
+          "description": "Which items are instanced, keyed by item id, and how a copy of each is rolled: the kinds its primary is drawn from, the kinds its secondaries are drawn from (a kind is never on one copy twice; a weight of 0 keeps a kind listed but never rolled), how many secondaries a fresh copy has, a per-mille scale per group applied to starts, steps and caps, and what dismantling a copy gives back.",
+          "propertyNames": {
+            "pattern": "^[a-z0-9._:-]{1,128}$"
+          },
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "primary",
+              "secondary",
+              "secondary_count"
+            ],
+            "properties": {
+              "primary": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 16,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind",
+                    "weight"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "weight": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 10000
+                    }
+                  }
+                }
+              },
+              "secondary": {
+                "type": "array",
+                "maxItems": 64,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind",
+                    "weight"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "weight": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 10000
+                    }
+                  }
+                }
+              },
+              "secondary_count": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 7,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "count",
+                    "weight"
+                  ],
+                  "properties": {
+                    "count": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 6
+                    },
+                    "weight": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 10000
+                    }
+                  }
+                }
+              },
+              "scale": {
+                "type": "object",
+                "propertyNames": {
+                  "pattern": "^[a-z][a-z0-9_]{0,31}$"
+                },
+                "additionalProperties": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000
+                }
+              },
+              "dismantle": {
+                "type": "array",
+                "maxItems": 16,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "item",
+                    "amount"
+                  ],
+                  "properties": {
+                    "item": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9._:-]{1,128}$"
+                    },
+                    "amount": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 100000
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "classes": {
+      "type": "object",
+      "title": "Reward classes",
+      "description": "Named payouts. This is the only place an amount comes from: a grant, a claim or an entitlement names a class and the economy pays what is listed here.",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^[a-z0-9._-]{1,64}$"
+      },
+      "additionalProperties": {
+        "type": "array",
+        "title": "Grants",
+        "description": "What this class pays. Each entry is an amount of one currency or of one item.",
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "amount"
+          ],
+          "properties": {
+            "currency": {
+              "type": "string",
+              "title": "Currency",
+              "description": "A declared currency. Give this or an item, not both."
+            },
+            "item": {
+              "type": "string",
+              "title": "Item",
+              "description": "A declared item. Give this or a currency, not both."
+            },
+            "amount": {
+              "type": "integer",
+              "title": "Amount",
+              "description": "Minor units of the currency, or a quantity of the item.",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "ceilings": {
+      "type": "array",
+      "title": "Faucet ceilings",
+      "description": "How much of a currency one player may receive from a faucet inside a rolling window. A faucet is a reward class, or * for all of them together. The stricter ceiling binds.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "faucet",
+          "currency",
+          "amount",
+          "window"
+        ],
+        "properties": {
+          "faucet": {
+            "type": "string",
+            "title": "Faucet",
+            "description": "A reward class name, or * for every class together."
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency",
+            "description": "A declared currency."
+          },
+          "amount": {
+            "type": "integer",
+            "title": "Ceiling",
+            "description": "The most one player may receive inside the window.",
+            "minimum": 1
+          },
+          "window": {
+            "type": "string",
+            "title": "Window",
+            "description": "A Go duration such as \"24h\".",
+            "pattern": "^[0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h)([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*$"
+          }
+        }
+      }
+    },
+    "entitlement_triggers": {
+      "type": "array",
+      "title": "Entitlement triggers",
+      "description": "Mint an entitlement when a game reports a fact, instead of the game server deciding when a player gets one. Each trigger names a fact declared in the economy.tasks document, an optional condition over that fact's fields, the kind to mint, and a list of picks: the first pick whose condition holds decides the reward class and how long until it can be claimed, or, when the picks carry weights, one of the matching picks is drawn in proportion to its weight. A trigger may also copy some of the fact's fields into the minted entitlement's meta. Every guard of the kind applies; a refused mint never fails the fact report. The order matters: a trigger's position is part of the key that makes a re-reported fact mint once, so add new triggers at the end.",
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "on",
+          "kind",
+          "pick"
+        ],
+        "properties": {
+          "on": {
+            "type": "string",
+            "title": "Fact",
+            "description": "A fact name declared in economy.tasks. Each time the game reports it, this trigger is evaluated.",
+            "pattern": "^[a-z0-9._:-]{1,128}$"
+          },
+          "when": {
+            "type": "object",
+            "title": "Condition",
+            "description": "Optional. The trigger fires only when this holds for the reported fields. Same grammar as a task track: {\"field\": \"score\", \"gte\": 100}, combined with all, any or not, or a CEL expression {\"expr\": \"fact.won && fact.score >= 100\"} over fact.<field>, player.id and now (compiled and costed when the economy loads the release). Absent means every report."
+          },
+          "kind": {
+            "type": "string",
+            "title": "Entitlement kind",
+            "description": "The kind to mint. It must be declared above.",
+            "pattern": "^[a-z0-9._-]{1,64}$"
+          },
+          "pick": {
+            "type": "array",
+            "title": "Picks",
+            "description": "Candidate outcomes. Without weights they are tried in order: the first whose condition holds (or that has none) is used. If every pick has a weight, one of the picks whose condition holds is drawn with probability proportional to its weight, reproducibly from a hash of the fact key and the trigger's position, so a re-reported fact gets the same pick. Giving a weight to some picks and not others is refused. If none holds, nothing is minted.",
+            "minItems": 1,
+            "maxItems": 16,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "class"
+              ],
+              "properties": {
+                "when": {
+                  "type": "object",
+                  "title": "Condition",
+                  "description": "Optional. This pick applies only when the condition holds for the reported fields. Same grammar as the trigger's when, expressions included."
+                },
+                "class": {
+                  "type": "string",
+                  "title": "Reward class",
+                  "description": "The class paid when the row is claimed. It must be declared and allowed by the kind.",
+                  "pattern": "^[a-z0-9._-]{1,64}$"
+                },
+                "delay": {
+                  "type": "string",
+                  "title": "Delay",
+                  "description": "How long after the report the row becomes claimable, as a Go duration such as \"1h\". Absent means at once. Must sit inside the kind's delay bounds.",
+                  "pattern": "^[0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h)([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*$"
+                },
+                "weight": {
+                  "type": "integer",
+                  "title": "Weight",
+                  "description": "Optional, but all or none of a trigger's picks. A positive integer: this pick's share of the draw among the picks whose condition holds. Weights 60, 30 and 10 give 60%, 30% and 10% when all three match. The weights of one trigger add up to at most 1000000. The draw is uniform over a SHA-256 of the fact key and the trigger's position; that hash is not secret, so rely on the kind's mint_limit and max_open, not on the draw, to bound what a game server that picks its own keys can collect.",
+                  "minimum": 1,
+                  "maximum": 1000000
+                }
+              }
+            }
+          },
+          "meta": {
+            "type": "array",
+            "title": "Fact fields to copy into meta",
+            "description": "Optional. Names of fields declared on the trigger's fact. Their reported values are copied into the minted entitlement's meta beside fact and trigger, e.g. [\"score\"] gives meta {\"fact\": \"match_end\", \"trigger\": 0, \"score\": 1200}. Timestamps are written as RFC 3339 UTC text. A name that is not a field of the fact, a repeat, and the names fact and trigger are refused. Meta stays bounded by its 8 KiB size limit; a copy that would pass it is refused as that trigger's outcome (meta_too_large). Meta never carries value.",
+            "maxItems": 16,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9._:-]{1,128}$"
+            }
+          }
+        }
+      }
+    },
+    "entitlements": {
+      "type": "object",
+      "title": "Entitlement kinds",
+      "description": "The kinds of reward a player can be owed: claimable once, not before it is due, and paid through a reward class. A kind not listed here cannot be minted. Every guard below is optional; a kind that sets none behaves as it always has.",
+      "propertyNames": {
+        "pattern": "^[a-z0-9._-]{1,64}$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "description": "For whoever reads this document. Reaches no log line and no client.",
+            "maxLength": 280
+          },
+          "max_open": {
+            "type": "integer",
+            "title": "Most unclaimed at once",
+            "description": "How many unclaimed rows of this kind one player may hold. Claiming one makes room for another. Absent means no cap.",
+            "minimum": 1
+          },
+          "classes": {
+            "type": "array",
+            "title": "Allowed reward classes",
+            "description": "The reward classes this kind may pay. A mint naming any other class is refused with class_not_allowed, which keeps a cheap kind from being minted with an expensive class. Absent means any declared class.",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9._-]{1,64}$"
+            }
+          },
+          "mint_limit": {
+            "type": "object",
+            "title": "Mint limit",
+            "description": "How many rows of this kind one player may be given inside a rolling window. Rows already claimed count; only time makes room. Over the limit the mint is refused with mint_limited.",
+            "additionalProperties": false,
+            "required": [
+              "count",
+              "window"
+            ],
+            "properties": {
+              "count": {
+                "type": "integer",
+                "title": "Rows",
+                "description": "The most rows one player may be given inside the window.",
+                "minimum": 1
+              },
+              "window": {
+                "type": "string",
+                "title": "Window",
+                "description": "A Go duration such as \"24h\".",
+                "pattern": "^[0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h)([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*$"
+              }
+            }
+          },
+          "early_claim": {
+            "type": "object",
+            "title": "Early claim",
+            "description": "Lets a player claim a row before it is due, for a price taken from their wallet in the same transaction that pays the reward. Absent means a row cannot be claimed before it is due. A claim of a row that is already due is never charged.",
+            "additionalProperties": false,
+            "required": [
+              "cost"
+            ],
+            "properties": {
+              "cost": {
+                "type": "array",
+                "title": "Price",
+                "description": "What is charged, one entry per currency.",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "currency",
+                    "amount"
+                  ],
+                  "properties": {
+                    "currency": {
+                      "type": "string",
+                      "title": "Currency",
+                      "description": "A declared currency."
+                    },
+                    "amount": {
+                      "type": "integer",
+                      "title": "Amount",
+                      "description": "Charged once, or per step when a step length is set.",
+                      "minimum": 1
+                    }
+                  }
+                }
+              },
+              "per": {
+                "type": "string",
+                "title": "Step length",
+                "description": "When set, the price is multiplied by the number of steps of this length still remaining, rounded up (at least 1s). Absent means the price is charged once however long remains.",
+                "pattern": "^[0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h)([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*$"
+              }
+            }
+          },
+          "delay": {
+            "type": "object",
+            "title": "Delay bounds",
+            "description": "Bounds on how far from now a row's available time may be at mint. Outside them the mint is refused with available_at_out_of_range. Set a minimum to stop a kind meant to wait from being minted ready; leave a bound out for no limit on that side.",
+            "additionalProperties": false,
+            "minProperties": 1,
+            "properties": {
+              "min": {
+                "type": "string",
+                "title": "At least",
+                "description": "The shortest wait, as a Go duration such as \"1h\". \"0s\" refuses a time in the past.",
+                "pattern": "^[0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h)([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*$"
+              },
+              "max": {
+                "type": "string",
+                "title": "At most",
+                "description": "The longest wait, as a Go duration such as \"48h\".",
+                "pattern": "^[0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h)([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*$"
+              }
+            }
+          },
+          "player_claim": {
+            "type": "boolean",
+            "title": "Players open these themselves",
+            "description": "Shows rows of this kind in the player's gift box, where the player opens them (POST /api/player/economy/gifts/{id}/open), and lets staff send gift campaigns of this kind from the admin website. Absent or false keeps the claim with a game server.",
+            "default": false
+          }
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "currencies": [
+        "gold"
+      ],
+      "item_attrs": {
+        "level": {
+          "type": "integer",
+          "min": 0,
+          "max": 50
+        },
+        "durability": {
+          "type": "integer",
+          "min": 0,
+          "max": 100,
+          "description": "wear; 0 is broken"
+        },
+        "cooldown_until": {
+          "type": "timestamp"
+        }
+      },
+      "classes": {
+        "match_end": [
+          {
+            "currency": "gold",
+            "amount": 100
+          }
+        ],
+        "daily.box": [
+          {
+            "currency": "gold",
+            "amount": 250
+          }
+        ],
+        "daily.box.big": [
+          {
+            "currency": "gold",
+            "amount": 600
+          }
+        ]
+      },
+      "entitlements": {
+        "daily.box": {
+          "max_open": 3,
+          "classes": [
+            "daily.box",
+            "daily.box.big"
+          ],
+          "mint_limit": {
+            "count": 3,
+            "window": "24h"
+          },
+          "delay": {
+            "min": "0s",
+            "max": "24h"
+          },
+          "early_claim": {
+            "cost": [
+              {
+                "currency": "gold",
+                "amount": 20
+              }
+            ],
+            "per": "1h"
+          }
+        }
+      },
+      "entitlement_triggers": [
+        {
+          "on": "match_end",
+          "when": {
+            "field": "won",
+            "eq": true
+          },
+          "kind": "daily.box",
+          "pick": [
+            {
+              "when": {
+                "field": "score",
+                "gte": 1000
+              },
+              "class": "daily.box.big",
+              "delay": "2h"
+            },
+            {
+              "class": "daily.box",
+              "delay": "1h"
+            }
+          ]
+        },
+        {
+          "on": "match_end",
+          "kind": "daily.box",
+          "meta": [
+            "score"
+          ],
+          "pick": [
+            {
+              "class": "daily.box",
+              "weight": 80
+            },
+            {
+              "class": "daily.box.big",
+              "weight": 20
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

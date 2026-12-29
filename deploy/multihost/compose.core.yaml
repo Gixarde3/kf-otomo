@@ -1,0 +1,90 @@
+# One stack on two hosts: the CORE host (design/48-console-federation-and-multi-host.md §8,
+# docs/guide/run-on-two-hosts.md). Layered over deploy/compose.yaml by naming it in deploy/.env:
+#
+#     OTOMO_HOST_ROLE=core
+#     OTOMO_COMPOSE_FILES=multihost/compose.core.yaml
+#     OTOMO_WG_ADDRESS=10.20.0.1        # this host's WireGuard address
+#
+# The core host runs everything that holds state or is not latency-sensitive: Postgres, Valkey,
+# Auth, admin-auth, Session, the Allocator, Ops, the Matchmaker, Chat, Economy, Config, Patch, the
+# Dashboard, the observability stack, and the optional telemetry and fleet services. The edge host
+# runs the rest (compose.edge.yaml). Each service below is the edge host's: its profile is replaced
+# by one nothing switches on, so `up -d` here never starts it.
+#
+# The two hosts talk over WireGuard only, and only through the hop (`fleet hop`, mutual TLS): every
+# service keeps calling its peers by their compose names, and the hop carries the names that live on
+# the other host (deploy/multihost/hop/core.json.in). No service of either host publishes a port on a
+# WireGuard or public address; the hop's serve listener, on this host's WireGuard address, is the only
+# way in from the other host.
+#
+# The fleet service's regional link (profile `fleet`, port 7443) is not carried by the hop: regions and
+# member control planes dial it directly, and it must see their client certificates. On a split stack
+# it is published on this host, so set FLEET_LINK_HOSTS and FLEET_LINK_PUBLIC_URL to this host's
+# public address, not to OTOMO_PUBLIC_HOST (the edge host's).
+#
+# Needs Docker Compose 2.24.4 or later (the !override and !reset tags).
+
+services:
+  # --- the edge host's services: not started here --------------------------------------------------
+  gateway: { profiles: !override [on-the-edge-host] }
+  gateway_dev: { profiles: !override [on-the-edge-host] }
+  admin-ui: { profiles: !override [on-the-edge-host] }
+  mcp: { profiles: !override [on-the-edge-host] }
+  edge: { profiles: !override [on-the-edge-host] }
+  edge-proxy: { profiles: !override [on-the-edge-host] }
+  cloudflared-token-check: { profiles: !override [on-the-edge-host] }
+  cloudflared: { profiles: !override [on-the-edge-host] }
+  wiki-docs: { profiles: !override [on-the-edge-host] }
+  wiki-site: { profiles: !override [on-the-edge-host] }
+  gameplay-proxy: { profiles: !override [on-the-edge-host] }
+  gameplay-proxy-b: { profiles: !override [on-the-edge-host] }
+  gs-1: { profiles: !override [on-the-edge-host] }
+  gs-2: { profiles: !override [on-the-edge-host] }
+
+  # --- the hop ---------------------------------------------------------------------------------------
+  # Serves the core services the edge host calls, to the edge host only, and forwards the metrics
+  # listeners of the edge host's services to it, so Prometheus and the Dashboard keep scraping
+  # gateway:9090, gateway_dev:9090 and gameplay-proxy:9090 by name.
+  hop:
+    image: ${OTOMO_IMAGE_FLEET:-127.0.0.1:5000/otomo-fleet:${FLEET_IMAGE_TAG:-dev}}
+    build:
+      context: ../services/fleet
+      args:
+        GIT_SHA: ${FLEET_IMAGE_TAG:-dev}
+    restart: unless-stopped
+    command: ["hop", "-config", "/etc/otomo/hop.json"]
+    volumes:
+      - ./secrets/multihost/hop.json:/etc/otomo/hop.json:ro
+      - ./secrets/multihost/hop:/run/secrets/hop:ro
+    ports:
+      # The serve listener, on the WireGuard address and nowhere else.
+      - "${OTOMO_WG_ADDRESS:?OTOMO_WG_ADDRESS is this host's WireGuard address}:7400:7400"
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+    environment:
+      GOMEMLIMIT: 48MiB
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      otomo-net:
+        aliases: [gateway, gateway_dev, gameplay-proxy]
+      # The route to Auth that the player gateway uses (auth-via-gateway) is served from here, so Auth
+      # sees the call arrive from otomo-gateway's range as on one host. The gateway's X-Forwarded-For
+      # reaches Auth unchanged: the hop adds nothing and removes nothing.
+      otomo-gateway: {}
+      otomo-hop:
+        ipv4_address: 172.31.254.2
+
+networks:
+  # The hop's own network: a fixed address for its serve listener, which binds that one address.
+  otomo-hop:
+    name: otomo-hop
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.31.254.0/29

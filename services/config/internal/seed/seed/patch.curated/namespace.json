@@ -1,0 +1,4 @@
+{
+  "audience": "server",
+  "description": "Curated recording lists: named, ordered sets of recording ids that Patch serves at GET /patch/v1/recordings?list=<name>, in exactly the published order. An operator or a job publishes a list; Patch does not rank, score or compute one, and an entry whose recording has been deleted is omitted from the answer rather than served as a hole."
+}

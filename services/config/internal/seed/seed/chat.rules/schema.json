@@ -1,0 +1,128 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Chat rules",
+  "description": "The chat service's policy document. Server-only: never sent to clients. Every value the service enforces is here rather than in a Go constant, so a game changes its chat policy with a release. What a schema cannot say — that the attachment list is closed, that a message length is at most 1000 characters and the retention is 10 to 5000 messages — is refused when the service loads the document, and it keeps the last good rules.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["max_length", "attachments", "retention_messages", "rate", "ng_words", "expiry"],
+  "properties": {
+    "max_length": {
+      "type": "integer",
+      "description": "The longest message, in characters. The service refuses a longer one with too_long. The platform bounds it to 1000 characters (a storage, abuse and fan-out limit, not a per-game value); a document asking for more is refused.",
+      "minimum": 1,
+      "maximum": 1000
+    },
+    "attachments": {
+      "type": "object",
+      "description": "What a message may carry besides its text. An attachment is an item id the sender must own, and the list is closed: an id that is not here is refused as attachment_unknown. Empty means this instance permits no attachments at all, which is the default because the platform does not know which items a game draws.",
+      "additionalProperties": false,
+      "required": ["items", "without_text"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "description": "The item ids a message may carry as its attachment.",
+          "items": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "uniqueItems": true
+        },
+        "without_text": {
+          "type": "boolean",
+          "description": "Whether a message may be an attachment and no text. False requires every message to carry text, and the service refuses an attachment-only send with text_required."
+        }
+      }
+    },
+    "retention_messages": {
+      "type": "integer",
+      "description": "How many messages a channel keeps. Older messages are deleted as new ones arrive, and the expiry sweep is what deletes a channel. Between 10 and 5000, the platform's bounds on per-channel storage: nothing may configure a history that grows forever.",
+      "minimum": 10,
+      "maximum": 5000
+    },
+    "rate": {
+      "type": "object",
+      "description": "The per-player, per-channel token bucket. A caller over it is refused with rate_limited and a Retry-After.",
+      "additionalProperties": false,
+      "required": ["messages", "window_seconds", "burst"],
+      "properties": {
+        "messages": {
+          "type": "integer",
+          "description": "Tokens refilled per window.",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "window_seconds": {
+          "type": "integer",
+          "description": "The refill window in seconds.",
+          "minimum": 1,
+          "maximum": 3600
+        },
+        "burst": {
+          "type": "integer",
+          "description": "How many tokens a bucket holds, so how many messages a player may send at once.",
+          "minimum": 1,
+          "maximum": 1000
+        }
+      }
+    },
+    "ng_words": {
+      "type": "array",
+      "description": "Words this instance refuses. A message containing one is refused with refused_words and is never stored. Matching is case-insensitive.",
+      "items": { "type": "string", "minLength": 1, "maxLength": 64 }
+    },
+    "expiry": {
+      "type": "object",
+      "description": "How long a scoped channel lives. A channel is created with this lifetime and every accepted send pushes it out again, so a party that is still talking keeps its channel and one that has gone is swept, messages and all. The global channel has no lifetime and is never swept.",
+      "additionalProperties": false,
+      "required": ["party_seconds", "match_seconds"],
+      "properties": {
+        "party_seconds": {
+          "type": "integer",
+          "description": "The idle lifetime of a party channel, in seconds. At least 60.",
+          "minimum": 60,
+          "maximum": 2592000
+        },
+        "match_seconds": {
+          "type": "integer",
+          "description": "The idle lifetime of a match channel, in seconds. At least 60, and usually much shorter than a party's.",
+          "minimum": 60,
+          "maximum": 2592000
+        }
+      }
+    },
+    "translation": {
+      "type": "object",
+      "description": "Optional machine translation of every accepted text message. Absent: messages are stored and read as written. Present, and with an engine configured on the chat service (CHAT_TRANSLATION_PROVIDER), each text message is stored with the state pending, translated after the send is answered, and stored with one text per language listed here; the adapter picks its reader's language and falls back to the original body. Which engine runs, and its credentials, is deployment configuration, never this document.",
+      "additionalProperties": false,
+      "required": ["languages", "context_messages", "instructions"],
+      "properties": {
+        "languages": {
+          "type": "array",
+          "description": "Target languages as BCP 47 tags (en, pt-BR, ja). At most 16: each one is engine output paid on every message.",
+          "items": { "type": "string", "pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$" },
+          "minItems": 1,
+          "maxItems": 16,
+          "uniqueItems": true
+        },
+        "context_messages": {
+          "type": "integer",
+          "description": "How many earlier messages of the same channel the engine sees to resolve meaning. They are never translated. 0 sends none.",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "instructions": {
+          "type": "string",
+          "description": "The game's own text for the engine: what the game is, which proper nouns to keep, the register of its chat. Appended to the platform's translation prompt.",
+          "maxLength": 4000
+        },
+        "kinds": {
+          "type": "array",
+          "description": "Channel kinds whose messages are translated. Empty or absent: all of them.",
+          "items": { "enum": ["global", "party", "match"] },
+          "uniqueItems": true
+        },
+        "require_opt_in": {
+          "type": "boolean",
+          "description": "Send a message to the translation engine only when its sender has opted in (the player's chat setting). Off or absent: a sender who has not chosen is translated. An explicit opt-out is honoured either way."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,193 @@
+{{- /*
+One Deployment, Service(s) and PodDisruptionBudget per enabled entry of .Values.services.
+*/ -}}
+{{- $root := . -}}
+{{- $pd := .Values.podDefaults -}}
+{{- range $name, $svc := .Values.services }}
+{{- $ctx := dict "root" $root "name" $name "svc" $svc }}
+{{- if include "otomo.enabled" $ctx }}
+{{- $replicas := $svc.replicas | default $pd.replicas }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "otomo.labels" $ctx | nindent 4 }}
+spec:
+  replicas: {{ $replicas }}
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      {{- include "otomo.selector" $ctx | nindent 6 }}
+  strategy:
+    {{- if eq ($svc.strategy | default "") "Recreate" }}
+    type: Recreate
+    {{- else }}
+    type: RollingUpdate
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+    {{- end }}
+  template:
+    metadata:
+      labels:
+        {{- include "otomo.selector" $ctx | nindent 8 }}
+      annotations:
+        {{- if and $svc.ports $svc.ports.metrics }}
+        prometheus.io/scrape: "true"
+        prometheus.io/port: {{ $svc.ports.metrics | quote }}
+        {{- end }}
+        {{- with $pd.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with $root.Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml ($svc.podSecurityContext | default $pd.podSecurityContext) | nindent 8 }}
+      {{- if and $pd.spreadZones (gt (int $replicas) 1) }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              {{- include "otomo.selector" $ctx | nindent 14 }}
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              {{- include "otomo.selector" $ctx | nindent 14 }}
+      {{- end }}
+      {{- with $pd.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $pd.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if $svc.privateKeys }}
+      initContainers:
+        {{- include "otomo.keyInit" $ctx | trim | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: {{ $name }}
+          image: {{ include "otomo.image" $ctx }}
+          imagePullPolicy: {{ $root.Values.global.imagePullPolicy }}
+          {{- with $svc.args }}
+          args:
+            {{- range . }}
+            - {{ tpl (toString .) $root | quote }}
+            {{- end }}
+          {{- end }}
+          {{- $env := include "otomo.env" $ctx | trim }}
+          {{- if or $env $svc.tunnelToken }}
+          env:
+            {{- if $svc.tunnelToken }}
+            - name: TUNNEL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "secrets.tunnelToken is required with the tunnel profile" $root.Values.secrets.tunnelToken }}
+                  key: TUNNEL_TOKEN
+            {{- end }}
+            {{- with $env }}
+            {{- . | nindent 12 }}
+            {{- end }}
+          {{- end }}
+          {{- if or $svc.ports $svc.udpPorts }}
+          ports:
+            {{- range $pn, $port := $svc.ports }}
+            - {name: {{ $pn }}, containerPort: {{ $port }}, protocol: TCP}
+            {{- end }}
+            {{- range $pn, $port := $svc.udpPorts }}
+            - {name: {{ $pn }}, containerPort: {{ $port }}, protocol: UDP}
+            {{- end }}
+          {{- end }}
+          {{- include "otomo.probes" $ctx | trim | nindent 10 }}
+          securityContext:
+            {{- toYaml ($svc.securityContext | default $pd.securityContext) | nindent 12 }}
+          resources:
+            {{- toYaml ($svc.resources | default $pd.resources) | nindent 12 }}
+          volumeMounts:
+            {{- include "otomo.mounts" $ctx | trim | nindent 12 }}
+      volumes:
+        {{- include "otomo.volumes" $ctx | trim | nindent 8 }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "otomo.labels" $ctx | nindent 4 }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      {{- include "otomo.selector" $ctx | nindent 6 }}
+{{- if $svc.ports }}
+{{- range $svcName := prepend ($svc.extraServiceNames | default list) $name }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $svcName }}
+  labels:
+    {{- include "otomo.labels" $ctx | nindent 4 }}
+spec:
+  {{- /* A service with a UDP front keeps its TCP ports (metrics) inside the cluster. */}}
+  type: {{ ternary "ClusterIP" ($svc.serviceType | default "ClusterIP") (not (empty $svc.udpPorts)) }}
+  selector:
+    {{- include "otomo.selector" $ctx | nindent 4 }}
+  ports:
+    {{- range $pn, $port := $svc.ports }}
+    - {name: {{ $pn }}, port: {{ $port }}, targetPort: {{ $pn }}, protocol: TCP}
+    {{- end }}
+{{- end }}
+{{- end }}
+{{- if $svc.publicPorts }}
+---
+{{- /* TCP ports that must be reachable from outside the cluster (the fleet's mutual-TLS link), on
+       a Service of their own so the service's other ports stay inside. Compose publishes them. */}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-public
+  labels:
+    {{- include "otomo.labels" $ctx | nindent 4 }}
+spec:
+  type: {{ $svc.publicServiceType | default "LoadBalancer" }}
+  selector:
+    {{- include "otomo.selector" $ctx | nindent 4 }}
+  ports:
+    {{- range $pn := $svc.publicPorts }}
+    - {name: {{ $pn }}, port: {{ index $svc.ports $pn }}, targetPort: {{ $pn }}, protocol: TCP}
+    {{- end }}
+{{- end }}
+{{- if $svc.udpPorts }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-udp
+  labels:
+    {{- include "otomo.labels" $ctx | nindent 4 }}
+spec:
+  type: {{ $svc.serviceType | default "LoadBalancer" }}
+  {{- if ne ($svc.serviceType | default "LoadBalancer") "ClusterIP" }}
+  externalTrafficPolicy: Local
+  {{- end }}
+  selector:
+    {{- include "otomo.selector" $ctx | nindent 4 }}
+  ports:
+    {{- $override := $svc.servicePortOverride | default dict }}
+    {{- range $pn, $port := $svc.udpPorts }}
+    - {name: {{ $pn }}, port: {{ index $override $pn | default $port }}, targetPort: {{ $pn }}, protocol: UDP}
+    {{- end }}
+{{- end }}
+{{- end }}
+{{- end }}

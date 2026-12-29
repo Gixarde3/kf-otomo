@@ -1,0 +1,24 @@
+# Postgres 17 with Patroni, for the `postgres-ha` compose profile (design/46 §4,
+# docs/guide/postgres-high-availability.md). The same Postgres major version as the stack's
+# `postgres` service, plus Patroni and its etcd client from the PGDG and Debian archives the
+# base image already trusts. Built for linux/amd64 and linux/arm64 by .github/workflows/images.yml.
+FROM postgres:17.11-bookworm
+
+ARG GIT_SHA=dev
+LABEL org.opencontainers.image.revision=$GIT_SHA
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends patroni python3-etcd \
+ && rm -rf /var/lib/apt/lists/*
+
+COPY patroni.yml /etc/patroni/patroni.yml
+COPY post-bootstrap.sh /usr/local/bin/patroni-post-bootstrap.sh
+RUN chmod 0755 /usr/local/bin/patroni-post-bootstrap.sh \
+ && mkdir -p /var/lib/postgresql/data /var/run/postgresql \
+ && chown -R postgres:postgres /var/lib/postgresql /var/run/postgresql
+
+USER postgres
+EXPOSE 5432 8008
+# Per-node settings (PATRONI_NAME, the addresses) and every password arrive as PATRONI_*
+# environment variables, which Patroni reads on top of the file.
+ENTRYPOINT ["patroni", "/etc/patroni/patroni.yml"]

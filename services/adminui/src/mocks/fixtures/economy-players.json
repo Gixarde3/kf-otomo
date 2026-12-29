@@ -1,0 +1,187 @@
+{
+  "0a7e0000-0000-4000-8000-000000000001": {
+    "player_id": "0a7e0000-0000-4000-8000-000000000001",
+    "balances": [
+      {
+        "currency": "coins",
+        "balance": 4200
+      },
+      {
+        "currency": "gems",
+        "balance": 35
+      }
+    ],
+    "items": [
+      {
+        "item": "sample_a",
+        "qty": 1,
+        "stackable": false,
+        "attrs": {
+          "grade": 7
+        },
+        "acquired_at": "2026-09-12T08:20:00Z",
+        "updated_at": "2026-10-30T19:02:11Z"
+      },
+      {
+        "item": "sample_b",
+        "qty": 1,
+        "stackable": false,
+        "attrs": {
+          "grade": 12,
+          "retired_stat": 2
+        },
+        "acquired_at": "2026-09-20T12:00:00Z",
+        "updated_at": "2026-10-02T09:30:00Z"
+      },
+      {
+        "item": "box_daily",
+        "qty": 1,
+        "stackable": false,
+        "attrs": {
+          "uses": 3,
+          "ready_at": "2026-11-05T00:00:00Z"
+        },
+        "acquired_at": "2026-10-01T10:00:00Z",
+        "updated_at": "2026-11-04T00:00:02Z"
+      },
+      {
+        "item": "token_fragment",
+        "unique_ref": "",
+        "qty": 240,
+        "stackable": true,
+        "attrs": {},
+        "acquired_at": "2026-09-12T08:20:00Z",
+        "updated_at": "2026-11-03T21:44:09Z"
+      },
+      {
+        "item": "sample_copy",
+        "unique_ref": "9aa0t3m1x7pw",
+        "qty": 1,
+        "stackable": false,
+        "attrs": {
+          "grade": 9
+        },
+        "acquired_at": "2026-10-11T09:00:00Z",
+        "updated_at": "2026-10-28T17:10:00Z"
+      },
+      {
+        "item": "sample_copy",
+        "unique_ref": "k3f9a2c17d0q",
+        "qty": 1,
+        "stackable": false,
+        "attrs": {
+          "grade": 3
+        },
+        "acquired_at": "2026-10-12T09:00:00Z",
+        "updated_at": "2026-10-12T09:00:00Z"
+      }
+    ],
+    "tracks": [
+      {
+        "track_id": "weekly_wins",
+        "counter": "",
+        "on": "match_won",
+        "period": "2026-W45",
+        "value": 6,
+        "best": 6,
+        "mode": "cumulative",
+        "repeat": false,
+        "repetition": 0,
+        "steps": [
+          {
+            "step": 1,
+            "target": 3,
+            "class": "weekly_bronze",
+            "reached": true,
+            "claimed": true,
+            "claimable": false
+          },
+          {
+            "step": 2,
+            "target": 5,
+            "class": "weekly_silver",
+            "reached": true,
+            "claimed": false,
+            "claimable": true
+          },
+          {
+            "step": 3,
+            "target": 10,
+            "class": "weekly_gold",
+            "reached": false,
+            "claimed": false,
+            "claimable": false
+          }
+        ]
+      },
+      {
+        "track_id": "weekly_goal",
+        "counter": "streak",
+        "on": "match_won",
+        "period": "2026-W45",
+        "value": 0,
+        "best": 4,
+        "mode": "gauge",
+        "repeat": true,
+        "repetition": 1,
+        "steps": [
+          {
+            "step": 1,
+            "target": 3,
+            "class": "reward_small",
+            "reached": true,
+            "claimed": true,
+            "claimable": false
+          }
+        ]
+      }
+    ],
+    "item_attrs": [
+      {
+        "name": "grade",
+        "type": "integer",
+        "min": 0,
+        "max": 50,
+        "description": "Raised by upgrades."
+      },
+      {
+        "name": "ready_at",
+        "type": "timestamp"
+      },
+      {
+        "name": "uses",
+        "type": "integer",
+        "min": 0
+      }
+    ]
+  },
+  "0a7e0000-0000-4000-8000-000000000002": {
+    "player_id": "0a7e0000-0000-4000-8000-000000000002",
+    "balances": [
+      {
+        "currency": "coins",
+        "balance": 120
+      }
+    ],
+    "items": [],
+    "tracks": [],
+    "item_attrs": [
+      {
+        "name": "grade",
+        "type": "integer",
+        "min": 0,
+        "max": 50,
+        "description": "Raised by upgrades."
+      },
+      {
+        "name": "ready_at",
+        "type": "timestamp"
+      },
+      {
+        "name": "uses",
+        "type": "integer",
+        "min": 0
+      }
+    ]
+  }
+}

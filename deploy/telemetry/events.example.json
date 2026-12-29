@@ -1,0 +1,12 @@
+{
+  "events": {
+    "level_complete": {
+      "props": {
+        "mode": { "type": "enum", "values": ["casual", "ranked"] },
+        "seconds": { "type": "int", "min": 0, "max": 86400 },
+        "won": { "type": "bool" }
+      }
+    },
+    "menu.open": {}
+  }
+}

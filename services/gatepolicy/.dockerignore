@@ -1,0 +1,9 @@
+# Keep local secrets and build output out of the build context this module is copied
+# from.
+.env
+.env.*
+!.env.example
+*.pem
+secrets/
+node_modules/
+dist/

@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Curated recording lists",
+  "description": "The lists Patch serves with GET /patch/v1/recordings?list=<name>. Each member is a list name and each value is the recording ids in the order they must be served. The order is the content: Patch never reorders a list. A list is filled by an operator or a job, not by this platform, and an id whose recording no longer exists is omitted from the response. Bounds here are the same as the loader's: at most 32 lists, at most 500 entries each.",
+  "type": "object",
+  "maxProperties": 32,
+  "propertyNames": {
+    "description": "The list name, as it appears in ?list=. Lowercase, digits, '_.-', starting with a letter or digit.",
+    "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$"
+  },
+  "additionalProperties": {
+    "type": "array",
+    "description": "Recording ids in the order to serve them. An id is the producer's: letters, digits, '_.:-', at most 128 characters, starting with a letter or digit.",
+    "maxItems": 500,
+    "uniqueItems": true,
+    "items": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+    }
+  }
+}

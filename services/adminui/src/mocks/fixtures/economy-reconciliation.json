@@ -1,0 +1,23 @@
+{
+  "imbalances": [
+    {
+      "account_id": "b3c1f0a2-5d4e-4a7b-9c10-2f6e8d7a1b01",
+      "player_id": "0a7e0000-0000-4000-8000-000000000001",
+      "owner_kind": "player",
+      "currency": "coins",
+      "cached": 1200,
+      "entries": 1150,
+      "reason": "cached balance does not equal the sum of entries"
+    },
+    {
+      "account_id": "e90d4c77-1a2b-4c3d-8e4f-5a6b7c8d9e02",
+      "player_id": "0a7e0000-0000-4000-8000-000000000002",
+      "owner_kind": "player",
+      "currency": "gems",
+      "cached": 0,
+      "entries": 75,
+      "reason": "account has no cached balance row"
+    }
+  ],
+  "count": 2
+}

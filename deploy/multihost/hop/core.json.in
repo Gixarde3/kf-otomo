@@ -1,0 +1,33 @@
+{
+  "host": "core",
+  "listen": "172.31.254.2:7400",
+  "tls": {
+    "cert_file": "/run/secrets/hop/core.crt",
+    "key_file": "/run/secrets/hop/core.key",
+    "ca_file": "/run/secrets/hop/ca.crt"
+  },
+  "peers": [
+    {"name": "edge", "addr": "@EDGE_WG@:7400", "allow_from": ["@EDGE_WG@/32"]}
+  ],
+  "serve": [
+    {"route": "auth-via-gateway:8080", "peers": ["edge"]},
+    {"route": "session:8080", "peers": ["edge"]},
+    {"route": "patch:8080", "peers": ["edge"]},
+    {"route": "economy:8080", "peers": ["edge"]},
+    {"route": "telemetry:8080", "peers": ["edge"]},
+    {"route": "chat:8080", "peers": ["edge"]},
+    {"route": "matchmaker:8080", "peers": ["edge"]},
+    {"route": "allocator:8080", "peers": ["edge"]},
+    {"route": "admin-auth:8080", "peers": ["edge"]},
+    {"route": "config:8080", "peers": ["edge"]},
+    {"route": "dashboard:8080", "peers": ["edge"]},
+    {"route": "fleet:8080", "peers": ["edge"]},
+    {"route": "ops:8081", "peers": ["edge"]},
+    {"route": "config:8081", "peers": ["edge"]},
+    {"route": "allocator:9090", "peers": ["edge"]},
+    {"route": "matchmaker:9090", "peers": ["edge"]}
+  ],
+  "forward": [
+    {"listen": ":9090", "names": ["gateway", "gateway_dev", "gameplay-proxy"], "peer": "edge", "from": ["172.31.251.0/24"]}
+  ]
+}

@@ -1,0 +1,256 @@
+# The regional data plane (design/40-regions-and-topology.md §4, docs/guide/add-a-region.md).
+#
+# One region host runs only what is latency-sensitive: the Allocator (with its own small Postgres for
+# the server pool), the Gameplay Proxy that players connect to, the game servers, and optionally a
+# pull-through cache for content blobs. Accounts, ledgers and every player record stay in the control
+# plane; nothing here stores one.
+#
+# The host joins its control plane with a one-time enrolment token, through the fleet agent, which
+# keeps an OUTBOUND mutual-TLS connection to the control plane's link (FLEET_LINK_PORT there). The
+# region host needs no inbound port for that: the only ports published here are the ones players use
+# (the proxy's UDP port, and the cache's TCP port when it is on).
+#
+# Run it from this directory, after deploy/region/scripts/init-region.sh has written .env and secrets/:
+#
+#     docker compose up -d
+#
+# Profiles: `gameservers` (gs-1, gs-2 from ../gameserver/build/, as on a control plane host) and
+# `cache` (asset-cache). Images follow the same ${OTOMO_IMAGE_<NAME>:-...} convention as
+# deploy/compose.yaml, so a published release's images.lock can pin them.
+
+name: otomo-region
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+networks:
+  region-net:
+    name: otomo-region-net
+    driver: bridge
+
+volumes:
+  postgres-data:
+  # The agent's key, certificate and CA bundle. Losing it means enrolling the node again with a new token.
+  fleet-agent-state:
+  # The player key set the agent keeps for a regional gateway (public keys only).
+  region-jwks:
+  cache-data:
+
+services:
+  # The Allocator's own database: the regional server pool and its allocations. Operational data only.
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: allocator_rw
+      POSTGRES_PASSWORD: ${REGION_POSTGRES_PASSWORD:?run scripts/init-region.sh}
+      POSTGRES_DB: allocator
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U allocator_rw -d allocator"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+    logging: *logging
+    networks: [region-net]
+
+  allocator-migrate:
+    image: ${OTOMO_IMAGE_ALLOCATOR:-127.0.0.1:5000/otomo-allocator:${OTOMO_ALLOCATOR_TAG:?OTOMO_ALLOCATOR_TAG is required in .env}}
+    build:
+      context: ../../services/allocator
+      args:
+        GIT_SHA: ${OTOMO_ALLOCATOR_TAG:?OTOMO_ALLOCATOR_TAG is required in .env}
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["migrate"]
+    environment:
+      ALLOCATOR_DATABASE_URL: postgres://allocator_rw:${REGION_POSTGRES_PASSWORD:?}@postgres:5432/allocator?sslmode=disable
+    logging: *logging
+    networks: [region-net]
+
+  allocator:
+    image: ${OTOMO_IMAGE_ALLOCATOR:-127.0.0.1:5000/otomo-allocator:${OTOMO_ALLOCATOR_TAG:?OTOMO_ALLOCATOR_TAG is required in .env}}
+    build:
+      context: ../../services/allocator
+      args:
+        GIT_SHA: ${OTOMO_ALLOCATOR_TAG:?OTOMO_ALLOCATOR_TAG is required in .env}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      allocator-migrate:
+        condition: service_completed_successfully
+    environment:
+      ALLOCATOR_LISTEN_ADDR: ":8080"
+      ALLOCATOR_METRICS_ADDR: ":9090"
+      ALLOCATOR_DATABASE_URL: postgres://allocator_rw:${REGION_POSTGRES_PASSWORD:?}@postgres:5432/allocator?sslmode=disable
+      ALLOCATOR_DB_MAX_CONNS: "8"
+      # The keys of the region's own callers (game servers, the proxy) are generated here by
+      # init-region.sh. The keys of the control plane's callers (Session, the Matchmaker, the Dashboard,
+      # Patch) and the two callback keys are copied from the control plane's deploy/secrets/service_keys/
+      # (docs/guide/add-a-region.md, step 4): both ends of each must hold the same file.
+      ALLOCATOR_SESSION_KEY_PATH: /run/secrets/service_keys/allocator_session.key
+      ALLOCATOR_GAMESERVER_KEY_PATH: /run/secrets/service_keys/allocator_gameserver.key
+      ALLOCATOR_CALLBACK_KEY_PATH: /run/secrets/service_keys/session_allocator.key
+      ALLOCATOR_PROXY_KEY_PATH: /run/secrets/service_keys/allocator_proxy.key
+      ALLOCATOR_MATCHMAKER_KEY_PATH: /run/secrets/service_keys/allocator_matchmaker.key
+      ALLOCATOR_DASHBOARD_KEY_PATH: /run/secrets/service_keys/allocator_dashboard.key
+      ALLOCATOR_PATCH_KEY_PATH: /run/secrets/service_keys/allocator_patch.key
+      ALLOCATOR_MATCHMAKER_CALLBACK_KEY_PATH: /run/secrets/service_keys/matchmaker_allocator.key
+      # The control plane's internal listeners the Allocator calls back, reached through the fleet
+      # agent's relay over the regional link (design/43 §6): the agent forwards each callback, with
+      # the Allocator's own key, to the control plane, which hands it to its Session or Matchmaker.
+      ALLOCATOR_SESSION_URL: ${REGION_SESSION_URL:-http://fleet-agent:8091/relay/session}
+      ALLOCATOR_MATCHMAKER_URL: ${REGION_MATCHMAKER_URL:-http://fleet-agent:8091/relay/matchmaker}
+      # What this region's players connect to: this host's public name and the proxy's UDP port.
+      ALLOCATOR_PUBLIC_ADDRESS: ${REGION_PUBLIC_HOST:?REGION_PUBLIC_HOST is required in .env}
+      ALLOCATOR_PUBLIC_PORT: ${GAMEPLAY_PROXY_PORT:-27000}
+      # The region id: the one the enrolment token was minted for (the agent checks they agree).
+      ALLOCATOR_REGION: ${REGION_ID:?REGION_ID is required in .env}
+      ALLOCATOR_P2P_ENABLED: ${P2P_ENABLED:-false}
+      ALLOCATOR_P2P_ALLOW_UNPROFILED: ${ALLOCATOR_P2P_ALLOW_UNPROFILED:-false}
+      ALLOCATOR_SIGNING_KEY_PATH: /run/secrets/allocator/signing_key.pem
+    volumes:
+      - ./secrets/service_keys:/run/secrets/service_keys:ro
+      # Writable: `docker compose run --rm allocator genkey` writes the join-ticket key here once.
+      - ./secrets/allocator:/run/secrets/allocator
+    logging: *logging
+    networks: [region-net]
+
+  gameplay-proxy:
+    image: ${OTOMO_IMAGE_GAMEPLAY_PROXY:-127.0.0.1:5000/otomo-gameplay_proxy:${OTOMO_GAMEPLAY_PROXY_TAG:?OTOMO_GAMEPLAY_PROXY_TAG is required in .env}}
+    build:
+      context: ../../services/gameplay_proxy
+      args:
+        GIT_SHA: ${OTOMO_GAMEPLAY_PROXY_TAG:?OTOMO_GAMEPLAY_PROXY_TAG is required in .env}
+    restart: unless-stopped
+    depends_on: [allocator]
+    environment:
+      PROXY_LISTEN_ADDR: ":27000"
+      PROXY_METRICS_ADDR: ":9090"
+      PROXY_ALLOCATOR_URL: http://allocator:8080
+      PROXY_ALLOCATOR_KEY_PATH: /run/secrets/service_keys/allocator_proxy.key
+      PROXY_RELAY_ENABLED: ${P2P_ENABLED:-false}
+      PROXY_MAX_ROOMS: ${PROXY_MAX_ROOMS:-10}
+      PROXY_REGION: ${REGION_ID:?REGION_ID is required in .env}
+    # The players' port: public UDP on every interface, as on a single-region host.
+    ports:
+      - "${GAMEPLAY_PROXY_PORT:-27000}:27000/udp"
+    volumes:
+      - ./secrets/service_keys:/run/secrets/service_keys:ro
+    logging: *logging
+    networks: [region-net]
+
+  # The region's end of the link. It enrols once with the token in secrets/region/enrol.token, then
+  # keeps the outbound connection: a heartbeat every 15 s with what the probes below report, its
+  # certificate renewed at two thirds of its 7-day life, and the player key set refreshed into the
+  # region-jwks volume. It publishes no port.
+  fleet-agent:
+    image: ${OTOMO_IMAGE_FLEET:-127.0.0.1:5000/otomo-fleet:${FLEET_IMAGE_TAG:-dev}}
+    build:
+      context: ../../services/fleet
+      args:
+        GIT_SHA: ${FLEET_IMAGE_TAG:-dev}
+    restart: unless-stopped
+    command: ["agent"]
+    depends_on: [allocator, gameplay-proxy]
+    environment:
+      # https://host:port of the control plane's link. Empty: the address inside the token.
+      FLEET_AGENT_CONTROL_URL: ${REGION_CONTROL_URL:-}
+      FLEET_AGENT_TOKEN_FILE: /run/secrets/region/enrol.token
+      FLEET_AGENT_NODE: ${REGION_NODE:-node-1}
+      FLEET_AGENT_REGION: ${REGION_ID:?REGION_ID is required in .env}
+      FLEET_AGENT_STATE_DIR: /var/lib/otomo/fleet-agent
+      FLEET_AGENT_PROBES: allocator=http://allocator:9090,gameplay-proxy=http://gameplay-proxy:9090
+      FLEET_AGENT_JWKS_FILE: /var/lib/otomo/region-jwks/player_jwks.json
+      FLEET_AGENT_METRICS_ADDR: ":9090"
+      # The relay (design/43 §6): the control plane's calls to this region's Allocator arrive over the
+      # agent's outbound link and are made here; the Allocator's callbacks go out the same way, from
+      # the callback listener below (region-net only, never published). The matchmaker key lets the
+      # agent read the Allocator's registered proxies for its heartbeat (the probe targets).
+      FLEET_AGENT_ALLOCATOR_URL: http://allocator:8080
+      FLEET_AGENT_ALLOCATOR_KEY_FILE: /run/secrets/service_keys/allocator_matchmaker.key
+      FLEET_AGENT_CALLBACK_ADDR: ":8091"
+      GOMEMLIMIT: 16MiB
+    volumes:
+      - fleet-agent-state:/var/lib/otomo/fleet-agent
+      - region-jwks:/var/lib/otomo/region-jwks
+      - ./secrets/region:/run/secrets/region:ro
+      - ./secrets/service_keys/allocator_matchmaker.key:/run/secrets/service_keys/allocator_matchmaker.key:ro
+    deploy:
+      resources:
+        limits:
+          memory: 32M
+    logging: *logging
+    networks: [region-net]
+
+  # The region's game servers, as on a control plane host (deploy/gameserver/README.md). They read
+  # their configuration from their own image: the control plane's Config bundle listener is not
+  # reachable from here.
+  gs-1: &gameserver
+    image: ${OTOMO_IMAGE_GAMESERVER:-127.0.0.1:5000/otomo-gameserver:${OTOMO_GAMESERVER_TAG:?OTOMO_GAMESERVER_TAG is required in .env}}
+    build:
+      context: ../gameserver
+    profiles: [gameservers]
+    restart: always
+    depends_on: [allocator]
+    environment:
+      OTOMO_GS_SERVER_ID: ${REGION_ID:?}-gs-1
+      OTOMO_GS_PORT: "7777"
+      OTOMO_GS_INTERNAL_ADDR: gs-1:7777
+      OTOMO_GS_CAPACITY: "4"
+      OTOMO_ALLOCATOR_URL: http://allocator:8080
+      OTOMO_ALLOCATOR_KEY_FILE: /run/secrets/service_keys/allocator_gameserver.key
+      OTOMO_CONFIG_URL: ""
+      OTOMO_CONFIG_KEY_FILE: ""
+      OTOMO_BUILD_TAG: ${OTOMO_GAMESERVER_TAG:?OTOMO_GAMESERVER_TAG is required in .env}
+    volumes:
+      - ./secrets/service_keys:/run/secrets/service_keys:ro
+    logging: *logging
+    networks: [region-net]
+
+  gs-2:
+    <<: *gameserver
+    environment:
+      OTOMO_GS_SERVER_ID: ${REGION_ID:?}-gs-2
+      OTOMO_GS_PORT: "7777"
+      OTOMO_GS_INTERNAL_ADDR: gs-2:7777
+      OTOMO_GS_CAPACITY: "4"
+      OTOMO_ALLOCATOR_URL: http://allocator:8080
+      OTOMO_ALLOCATOR_KEY_FILE: /run/secrets/service_keys/allocator_gameserver.key
+      OTOMO_CONFIG_URL: ""
+      OTOMO_CONFIG_KEY_FILE: ""
+      OTOMO_BUILD_TAG: ${OTOMO_GAMESERVER_TAG:?OTOMO_GAMESERVER_TAG is required in .env}
+
+  # Optional (profile `cache`): a pull-through cache of the control plane's content blobs
+  # (GET /patch/v1/blob/<sha256>). Blobs are named by their hash, so nothing cached can go stale and
+  # there is nothing to purge. It caches nothing else: manifests and anything that needs a token are
+  # passed through untouched (cache/nginx.conf).
+  asset-cache:
+    image: nginx:1.27-alpine
+    profiles: [cache]
+    restart: unless-stopped
+    environment:
+      REGION_CONTROL_PUBLIC_URL: ${REGION_CONTROL_PUBLIC_URL:?REGION_CONTROL_PUBLIC_URL is required in .env for the cache profile}
+      REGION_CACHE_MAX_SIZE: ${REGION_CACHE_MAX_SIZE:-20g}
+    ports:
+      - "${REGION_CACHE_PORT:-8088}:8080"
+    volumes:
+      - ./cache/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - cache-data:/var/cache/otomo
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+    logging: *logging
+    networks: [region-net]

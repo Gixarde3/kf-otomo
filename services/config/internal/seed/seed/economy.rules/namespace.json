@@ -1,0 +1,4 @@
+{
+  "audience": "server",
+  "description": "The economy's value rules: the currencies and items it holds, the reward classes a caller may name, the faucet ceilings, and the entitlement kinds with their guards. Read only by the economy service; never reaches a client."
+}

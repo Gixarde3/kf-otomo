@@ -1,0 +1,59 @@
+# Patroni settings shared by every node of the `postgres-ha` profile (design/46 §4). Per-node
+# values come from the environment: PATRONI_NAME, PATRONI_RESTAPI_CONNECT_ADDRESS,
+# PATRONI_POSTGRESQL_CONNECT_ADDRESS, and the passwords (PATRONI_SUPERUSER_*,
+# PATRONI_REPLICATION_*, PATRONI_REWIND_*), which never sit in this file.
+scope: otomo
+namespace: /otomo/
+
+restapi:
+  listen: 0.0.0.0:8008
+
+etcd3:
+  hosts: etcd-1:2379,etcd-2:2379,etcd-3:2379
+
+bootstrap:
+  dcs:
+    ttl: 30
+    loop_wait: 10
+    retry_timeout: 10
+    # A replica more than 1 MB behind is never promoted automatically: an operator decides
+    # whether losing that much is better than waiting for the old primary.
+    maximum_lag_on_failover: 1048576
+    # Commits wait for the replica while it is healthy, so a failover loses no committed
+    # transaction; when the replica is down the primary goes on alone (not strict) rather than
+    # stopping every write.
+    synchronous_mode: true
+    synchronous_mode_strict: false
+    postgresql:
+      use_pg_rewind: true
+      use_slots: true
+      parameters:
+        max_connections: 100
+        shared_buffers: 192MB
+        wal_level: replica
+        hot_standby: "on"
+        wal_log_hints: "on"
+        max_wal_senders: 10
+        max_replication_slots: 10
+        wal_keep_size: 256MB
+        unix_socket_directories: /var/run/postgresql
+  initdb:
+    - encoding: UTF8
+    - data-checksums
+  # Creates the services' roles and databases, once, on the node that bootstraps the cluster.
+  post_bootstrap: /usr/local/bin/patroni-post-bootstrap.sh
+
+postgresql:
+  listen: 0.0.0.0:5432
+  data_dir: /var/lib/postgresql/data/pgdata
+  pgpass: /tmp/pgpass
+  pg_hba:
+    - local all all trust
+    - host replication replicator 0.0.0.0/0 scram-sha-256
+    - host all all 0.0.0.0/0 scram-sha-256
+
+tags:
+  nofailover: false
+  noloadbalance: false
+  clonefrom: false
+  nosync: false

@@ -1,0 +1,12 @@
+# The build stage runs on the build machine's own platform and cross-compiles for the
+# image's (TARGETARCH), so a multi-arch release build needs no emulated compiler.
+FROM --platform=$BUILDPLATFORM golang:1.27.4 AS build
+WORKDIR /src
+COPY go.mod ./
+COPY . .
+ARG TARGETARCH
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH go build -o /out/service .
+
+FROM gcr.io/distroless/static-debian12
+COPY --from=build /out/service /service
+ENTRYPOINT ["/service"]

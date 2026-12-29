@@ -1,0 +1,419 @@
+# The ops API (design/25-ops-gates.md). Every route is on ops's
+# internal listener. The admin routes are reached through gateway_dev's /api/admin/ops/
+# prefix, which verifies the staff token and presents the ops admin key for the caller's
+# role; the snapshot is read by the enforcers with their own keys. A shape changes here and
+# in services/ops/internal/api in one commit: TestOpenAPIListsEveryRoute fails when a route
+# is missing or its x-roles differ from the table, and TestEveryRouteHasARoleGuard proves
+# each x-roles by request.
+openapi: 3.1.0
+info:
+  title: Ops gates API
+  version: 1.0.0
+  description: >-
+    x-roles on each operation is the set of keys it admits. Staff roles are viewer,
+    live_ops and admin, held by gateway_dev; service roles are gateway, auth and session.
+    No key is 401 unauthorized; a key outside the set is 401 (another key set's) or 403
+    forbidden. Errors use the COM-5 envelope {"error":{"code","message","request_id"}},
+    with details where a field is named.
+servers:
+  - url: /
+security:
+  - serviceKey: []
+paths:
+  /internal/ops/snapshot:
+    get:
+      operationId: getSnapshot
+      summary: The policy every enforcer holds (§6)
+      x-roles: [gateway, auth, session, game_server]
+      description: >-
+        Strong ETag of the revision; If-None-Match with it is 304. Cache-Control no-cache.
+        503 before the first build. game_server is optional: a deployment keys it only when a
+        game's own backend enforces the gates for its clients.
+      parameters:
+        - name: If-None-Match
+          in: header
+          schema: { type: string }
+      responses:
+        '200': { description: The snapshot., content: { application/json: { schema: { $ref: '#/components/schemas/Snapshot' } } } }
+        '304': { description: Unchanged. }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /api/admin/ops/maintenance:
+    get:
+      operationId: getMaintenance
+      summary: The maintenance record
+      x-roles: [viewer, live_ops, admin]
+      responses:
+        '200': { description: The record., content: { application/json: { schema: { $ref: '#/components/schemas/MaintenanceEnvelope' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+    put:
+      operationId: putMaintenance
+      summary: Replace the maintenance record (R48, R49, R25)
+      x-roles: [live_ops, admin]
+      description: >-
+        If-Match is the record's revision: stale is 409 stale_revision with
+        details.current_revision; absent is 428 precondition_required when
+        OPS_ADMIN_REQUIRE_PRECONDITIONS is on. A body equal to the record is 200 at the
+        same revision with no audit row. Exempting a write class needs admin (403). A write
+        that closes more needs the preview_id of a preview of exactly this record (422
+        preview_required) when preconditions are on, or whenever one is sent.
+      parameters:
+        - name: If-Match
+          in: header
+          schema: { type: string, example: '"812"' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/MaintenanceUpdate' } } }
+      responses:
+        '200': { description: The stored record., content: { application/json: { schema: { $ref: '#/components/schemas/MaintenanceEnvelope' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '428': { $ref: '#/components/responses/Error' }
+  /api/admin/ops/preview:
+    post:
+      operationId: preview
+      summary: What a request would get, and the preview_id a restricting write returns (§14)
+      x-roles: [viewer, live_ops, admin]
+      description: >-
+        No side effects and no audit row. kind maintenance previews the stored record, or
+        a candidate in the PUT's shape, for one class and every class. kind update
+        evaluates the served snapshot, or it with a candidate block in place of the
+        channel's release, for a sample client; its preview_id is the one Config's publish
+        checks. at is honoured; omitted it is now.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PreviewRequest' } } }
+      responses:
+        '200': { description: The decision., content: { application/json: { schema: { $ref: '#/components/schemas/Preview' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /api/admin/ops/status:
+    get:
+      operationId: getStatus
+      summary: Maintenance and update sync status, as the enforcers hold them
+      x-roles: [viewer, live_ops, admin]
+      description: effective_mode and effective_until are read here and never computed in the browser.
+      responses:
+        '200': { description: The status., content: { application/json: { schema: { $ref: '#/components/schemas/Status' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /api/admin/ops/update:
+    get:
+      operationId: getUpdate
+      summary: Every channel's cached release block and the operator's gates
+      x-roles: [viewer, live_ops, admin]
+      responses:
+        '200': { description: The update policy., content: { application/json: { schema: { $ref: '#/components/schemas/Update' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /api/admin/ops/update/{channel}:
+    get:
+      operationId: getUpdateChannel
+      summary: One channel's cached block (null when nothing is cached) and its gates
+      x-roles: [viewer, live_ops, admin]
+      parameters:
+        - name: channel
+          in: path
+          required: true
+          schema: { type: string, enum: [dev, staging, live] }
+      responses:
+        '200': { description: The channel., content: { application/json: { schema: { $ref: '#/components/schemas/UpdateChannel' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /api/admin/ops/classes:
+    get:
+      operationId: getClasses
+      summary: The route class registry, with what each class gets now
+      x-roles: [viewer, live_ops, admin]
+      responses:
+        '200': { description: The classes., content: { application/json: { schema: { $ref: '#/components/schemas/Classes' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /api/admin/ops/audit:
+    get:
+      operationId: getAudit
+      summary: The audit trail, newest first
+      x-roles: [viewer, live_ops, admin]
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+        - name: before
+          in: query
+          description: The id of the last item of the previous page (next_before).
+          schema: { type: integer, minimum: 1 }
+        - name: action
+          in: query
+          schema: { type: string, enum: [maintenance.update, update_gate.update] }
+      responses:
+        '200': { description: One page., content: { application/json: { schema: { $ref: '#/components/schemas/AuditPage' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+  /api/admin/ops/audit/feed:
+    get:
+      operationId: getAuditFeed
+      summary: The audit trail in the Dashboard's merged-feed shape (entries, next_cursor), newest first
+      x-roles: [viewer, live_ops, admin]
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+        - name: cursor
+          in: query
+          description: Opaque; the next_cursor of the previous page.
+          schema: { type: string }
+        - name: actor
+          in: query
+          description: The actor's id or name, exactly.
+          schema: { type: string }
+        - name: from
+          in: query
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          schema: { type: string, format: date-time }
+      responses:
+        '200':
+          description: One page; each entry has source "ops", target maintenance or update_gate, and details {reason, before, after}.
+          content: { application/json: { schema: { type: object } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+  /api/admin/ops/update-gate:
+    get:
+      operationId: getUpdateGate
+      summary: The operator's update gate document and the reconciler's cache beside it (OG-9)
+      x-roles: [viewer, live_ops, admin]
+      responses:
+        '200': { description: The document., content: { application/json: { schema: { type: object } } } }
+        '401': { $ref: '#/components/responses/Error' }
+    put:
+      operationId: putUpdateGate
+      summary: Replace the operator's gates (OG-9)
+      x-roles: [live_ops, admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [gates, reason]
+              properties:
+                gates: { type: array, items: { $ref: '#/components/schemas/Gate' } }
+                reason: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        '200': { description: The stored document., content: { application/json: { schema: { type: object } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    serviceKey:
+      type: http
+      scheme: bearer
+      description: An ops service key. gateway_dev presents the staff role's; the enforcers present their own.
+  responses:
+    Error:
+      description: The COM-5 error envelope.
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error:
+                type: object
+                required: [code, message, request_id]
+                properties:
+                  code: { type: string }
+                  message: { type: string }
+                  request_id: { type: string }
+                  details: { type: object }
+  schemas:
+    Locales:
+      type: object
+      additionalProperties: { type: string }
+    Snapshot:
+      type: object
+      description: design/25-ops-gates.md.
+      required: [schema, revision, server_time, maintenance, update]
+      properties:
+        schema: { type: integer, const: 1 }
+        revision: { type: integer }
+        server_time: { type: string, format: date-time }
+        maintenance: { type: object }
+        update: { type: object }
+    Maintenance:
+      type: object
+      properties:
+        revision: { type: integer }
+        mode: { type: string, enum: [off, warning, hard] }
+        block_login: { type: boolean }
+        starts_at: { type: [string, 'null'], format: date-time }
+        ends_at: { type: [string, 'null'], format: date-time }
+        warn_lead_seconds: { type: integer, minimum: 0, maximum: 3600 }
+        exempt_classes: { type: array, items: { type: string } }
+        notice_id: { type: [string, 'null'] }
+        title: { $ref: '#/components/schemas/Locales' }
+        message: { $ref: '#/components/schemas/Locales' }
+        updated_by: { type: string }
+        updated_at: { type: string, format: date-time }
+    MaintenanceEnvelope:
+      type: object
+      properties:
+        maintenance: { $ref: '#/components/schemas/Maintenance' }
+    MaintenanceUpdate:
+      type: object
+      required: [mode, reason]
+      properties:
+        mode: { type: string, enum: [off, warning, hard] }
+        block_login: { type: boolean }
+        starts_at: { type: [string, 'null'], format: date-time }
+        ends_at: { type: [string, 'null'], format: date-time }
+        warn_lead_seconds: { type: integer }
+        exempt_classes: { type: array, items: { type: string } }
+        title: { $ref: '#/components/schemas/Locales' }
+        message: { $ref: '#/components/schemas/Locales' }
+        notice_id: { type: [string, 'null'] }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+        preview_id: { type: string }
+    PreviewRequest:
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string, enum: [maintenance, update] }
+        at: { type: string, format: date-time }
+        class: { type: string, description: 'A route class; kind update defaults to session.boot.' }
+        staff: { type: boolean }
+        maintenance: { $ref: '#/components/schemas/MaintenanceUpdate' }
+        channel: { type: string, enum: [dev, staging, live], default: live }
+        platform: { type: string }
+        client_version: { type: string }
+        launcher: { type: string }
+        locale: { type: string }
+        base_release_id: { type: integer, minimum: 1 }
+        min_client_version: { type: string }
+        client_update: { type: [object, 'null'] }
+    Preview:
+      type: object
+      properties:
+        kind: { type: string }
+        at: { type: string, format: date-time }
+        class: { type: string }
+        channel: { type: string }
+        decision: { type: string, enum: [allow, warn, block] }
+        reason: { type: [string, 'null'], enum: [maintenance, client_outdated, null] }
+        rule: { type: string, enum: [always_exempt, staff_bypass, hard_maintenance, client_outdated, warning, allow] }
+        effective_mode: { type: string }
+        snapshot_revision: { type: integer }
+        status: { type: integer }
+        retry_after: { type: integer }
+        body: { type: [object, 'null'], description: The 503 or 426 body an enforcer sends. }
+        exempt_classes: { type: array, items: { type: string } }
+        classes: { type: [array, 'null'], items: { type: object } }
+        result: { type: string }
+        preview_id: { type: string }
+    Status:
+      type: object
+      properties:
+        snapshot:
+          type: object
+          properties:
+            revision: { type: integer }
+            built_at: { type: string, format: date-time }
+            age_seconds: { type: number }
+        maintenance:
+          type: object
+          properties:
+            mode: { type: string }
+            revision: { type: integer }
+            effective_mode: { type: string }
+            effective_until: { type: [string, 'null'], format: date-time }
+            notice_id: { type: [string, 'null'] }
+        update: { type: array, items: { $ref: '#/components/schemas/ChannelStatus' } }
+        snapshot_revision: { type: integer, description: The revision applied is judged against (same as snapshot.revision). }
+        applied:
+          type: boolean
+          description: True when every enforcer seen in the last 90 s holds snapshot_revision. False when none has been seen, when one holds less, or when one holds more (it refuses the current policy as older than its own).
+        applied_reason: { type: string, enum: [applied, no_enforcers_seen, enforcers_behind, enforcers_ahead] }
+        expected_apply_seconds: { type: number, description: Worst case until every enforcer reports the change held, twice the enforcer refresh interval plus the snapshot rebuild interval (65 by default). }
+        enforcers:
+          type: array
+          description: Each enforcer (key role and replica) as last seen polling the snapshot; entries unseen for 10 minutes are dropped.
+          items:
+            type: object
+            properties:
+              role: { type: string, enum: [gateway, auth, session] }
+              instance: { type: string, description: The X-Otomo-Instance the poll sent; empty when none. }
+              held_revision: { type: integer, description: 0 when it held no snapshot yet. }
+              last_seen: { type: string, format: date-time }
+              age_seconds: { type: number }
+              ahead: { type: boolean, description: "True when it polled in the last 90 s holding a revision above snapshot_revision: ahead of ops, refusing the current policy." }
+    ChannelStatus:
+      type: object
+      properties:
+        channel: { type: string }
+        release_id: { type: integer }
+        min_client_version: { type: string }
+        manifest_etag: { type: string }
+        synced_at: { type: string, format: date-time }
+        age_seconds: { type: number }
+        client_update: { type: [object, 'null'] }
+    Gate:
+      type: object
+      properties:
+        channel: { type: string }
+        platform: { type: string }
+        min_version: { type: string }
+        store_url: { type: [string, 'null'] }
+        message: { $ref: '#/components/schemas/Locales' }
+        enforce: { type: boolean }
+    Update:
+      type: object
+      properties:
+        revision: { type: integer }
+        channels: { type: array, items: { $ref: '#/components/schemas/ChannelStatus' } }
+        gates: { type: array, items: { $ref: '#/components/schemas/Gate' } }
+    UpdateChannel:
+      type: object
+      properties:
+        channel: { type: string }
+        cached: { oneOf: [{ $ref: '#/components/schemas/ChannelStatus' }, { type: 'null' }] }
+        gates: { type: array, items: { $ref: '#/components/schemas/Gate' } }
+    Classes:
+      type: object
+      properties:
+        classes:
+          type: array
+          items:
+            type: object
+            properties:
+              class: { type: string }
+              gated: { type: boolean }
+              exemptible: { type: boolean }
+              exempt_needs_admin: { type: boolean }
+              bound: { type: array, items: { type: string } }
+              decision: { type: string }
+              rule: { type: string }
+    AuditPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: integer }
+              at: { type: string, format: date-time }
+              actor_id: { type: string }
+              actor_name: { type: string }
+              action: { type: string }
+              reason: { type: string }
+              before: { type: object }
+              after: { type: object }
+        next_before: { type: [integer, 'null'] }

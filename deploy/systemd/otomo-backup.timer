@@ -1,0 +1,31 @@
+# Nightly backup schedule: daily at 03:00 local time, plus a random
+# delay of up to 45 minutes, so the run starts between 03:00 and 03:45 and a
+# fleet of hosts built from this repository does not all run at once.
+#
+# Persistent=true matters more than the time: a host that was powered off at
+# 03:00 gets its backup at the next boot rather than losing the day. Local
+# retention is 7 daily and 4 weekly archives and offsite keeps 30, so one missed
+# day is recoverable and a week away is not.
+#
+# The alert threshold follows from this schedule: a healthy last-success is at
+# most about 24h45m old, hence BackupStale at 26h (deploy/observability/alerts.yml).
+# Change OnCalendar and that threshold together.
+#
+# Install (HOST STEP, see deploy/docs/RESTORE-RUNBOOK.md):
+#   sudo cp deploy/systemd/otomo-backup.* deploy/systemd/otomo-backup-failed@.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now otomo-backup.timer
+#   systemctl list-timers otomo-backup.timer
+
+[Unit]
+Description=otomo: daily backup of databases and secrets
+
+[Timer]
+OnCalendar=*-*-* 03:00:00
+RandomizedDelaySec=45min
+AccuracySec=1min
+Persistent=true
+Unit=otomo-backup.service
+
+[Install]
+WantedBy=timers.target

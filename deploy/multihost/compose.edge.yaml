@@ -1,0 +1,129 @@
+# One stack on two hosts: the EDGE host (design/48-console-federation-and-multi-host.md §8,
+# docs/guide/run-on-two-hosts.md). Layered over deploy/compose.yaml by naming it in deploy/.env:
+#
+#     OTOMO_HOST_ROLE=edge
+#     OTOMO_COMPOSE_FILES=multihost/compose.edge.yaml
+#     OTOMO_WG_ADDRESS=10.20.0.2        # this host's WireGuard address
+#
+# The edge host runs what players and staff reach and what must be close to them: the public edge
+# (TLS, or the tunnel), the player gateway, the staff gateway and its console, the Gameplay Proxy and
+# the game servers, plus a local image registry for what this host builds. Everything that holds
+# state is on the core host (compose.core.yaml): each such service below gets a profile nothing
+# switches on, so `up -d` here never starts it, and this host has no Postgres and no Valkey. The
+# edge services' depends_on on core services are dropped: Compose cannot wait for a container on
+# another host, and the services already retry their upstreams.
+#
+# This host holds only the secrets its services read (deploy/multihost/secrets.edge.list); its .env
+# carries placeholders for the database passwords Compose interpolates but nothing here uses.
+#
+# Needs Docker Compose 2.24.4 or later (the !override and !reset tags).
+
+services:
+  # --- the core host's services: not started here -----------------------------------------------------
+  postgres: { profiles: !override [on-the-core-host] }
+  valkey: { profiles: !override [on-the-core-host] }
+  prometheus: { profiles: !override [on-the-core-host] }
+  alertmanager: { profiles: !override [on-the-core-host] }
+  loki: { profiles: !override [on-the-core-host] }
+  alloy: { profiles: !override [on-the-core-host] }
+  node_exporter: { profiles: !override [on-the-core-host] }
+  cadvisor: { profiles: !override [on-the-core-host] }
+  postgres_exporter: { profiles: !override [on-the-core-host] }
+  auth-migrate: { profiles: !override [on-the-core-host] }
+  auth: { profiles: !override [on-the-core-host] }
+  admin-auth-migrate: { profiles: !override [on-the-core-host] }
+  admin-auth: { profiles: !override [on-the-core-host] }
+  session-migrate: { profiles: !override [on-the-core-host] }
+  session: { profiles: !override [on-the-core-host] }
+  allocator-migrate: { profiles: !override [on-the-core-host] }
+  allocator: { profiles: !override [on-the-core-host] }
+  ops-migrate: { profiles: !override [on-the-core-host] }
+  ops: { profiles: !override [on-the-core-host] }
+  matchmaker-migrate: { profiles: !override [on-the-core-host] }
+  matchmaker: { profiles: !override [on-the-core-host] }
+  chat-migrate: { profiles: !override [on-the-core-host] }
+  chat: { profiles: !override [on-the-core-host] }
+  economy-migrate: { profiles: !override [on-the-core-host] }
+  economy: { profiles: !override [on-the-core-host] }
+  telemetry-provision: { profiles: !override [on-the-core-host] }
+  telemetry-migrate: { profiles: !override [on-the-core-host] }
+  telemetry: { profiles: !override [on-the-core-host] }
+  fleet-provision: { profiles: !override [on-the-core-host] }
+  fleet-migrate: { profiles: !override [on-the-core-host] }
+  fleet: { profiles: !override [on-the-core-host] }
+  config-migrate: { profiles: !override [on-the-core-host] }
+  config: { profiles: !override [on-the-core-host] }
+  patch-migrate: { profiles: !override [on-the-core-host] }
+  patch: { profiles: !override [on-the-core-host] }
+  dashboard: { profiles: !override [on-the-core-host] }
+
+  # --- this host's services: no waiting on the other host --------------------------------------------
+  gateway: { depends_on: !reset null }
+  gateway_dev: { depends_on: !reset null }
+  gameplay-proxy: { depends_on: !reset null }
+  gameplay-proxy-b: { depends_on: !reset null }
+  gs-1: { depends_on: !reset null }
+  gs-2: { depends_on: !reset null }
+
+  # --- the hop ---------------------------------------------------------------------------------------
+  # Carries this host's calls to the core services, by their compose names (the aliases below), and
+  # serves the metrics listeners of this host's services to the core host's Prometheus and Dashboard.
+  hop:
+    image: ${OTOMO_IMAGE_FLEET:-127.0.0.1:5000/otomo-fleet:${FLEET_IMAGE_TAG:-dev}}
+    build:
+      context: ../services/fleet
+      args:
+        GIT_SHA: ${FLEET_IMAGE_TAG:-dev}
+    restart: unless-stopped
+    command: ["hop", "-config", "/etc/otomo/hop.json"]
+    volumes:
+      - ./secrets/multihost/hop.json:/etc/otomo/hop.json:ro
+      - ./secrets/multihost/hop:/run/secrets/hop:ro
+    ports:
+      # The serve listener, on the WireGuard address and nowhere else.
+      - "${OTOMO_WG_ADDRESS:?OTOMO_WG_ADDRESS is this host's WireGuard address}:7400:7400"
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+    environment:
+      GOMEMLIMIT: 48MiB
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      otomo-net:
+        # A service behind a compose profile (docs/architecture/optional-services.md) is carried only
+        # while its profile is on: bundle.sh sets OTOMO_HOP_ALIAS_<SERVICE> to a name nobody calls when
+        # it is off on the core host, so the service's name does not resolve here, exactly as on one
+        # host, and the gateways answer 404 not_available for it rather than an error from the hop.
+        aliases:
+          - session
+          - patch
+          - ops
+          - admin-auth
+          - config
+          - dashboard
+          - ${OTOMO_HOP_ALIAS_ECONOMY:-economy}
+          - ${OTOMO_HOP_ALIAS_CHAT:-chat}
+          - ${OTOMO_HOP_ALIAS_MATCHMAKER:-matchmaker}
+          - ${OTOMO_HOP_ALIAS_ALLOCATOR:-allocator}
+          - ${OTOMO_HOP_ALIAS_TELEMETRY:-telemetry}
+          - ${OTOMO_HOP_ALIAS_FLEET:-fleet}
+      # The player gateway's route to Auth. Only the gateway is on this network with the hop, and the
+      # hop forwards auth-via-gateway from this network's addresses only, so no other container here
+      # can put words in Auth's X-Forwarded-For.
+      otomo-gateway:
+        aliases: [auth-via-gateway]
+      otomo-hop:
+        ipv4_address: 172.31.254.2
+
+networks:
+  otomo-hop:
+    name: otomo-hop
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.31.254.0/29

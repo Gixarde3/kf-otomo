@@ -1,0 +1,18 @@
+{
+  "names": {
+    "min_length": 1,
+    "max_length": 14,
+    "allowed_pattern": "^[^\\p{Cc}\\x{200D}\\x{10000}-\\x{10FFFF}]+$",
+    "rename_cooldown_hours": 0,
+    "reserved": [],
+    "unique": true
+  },
+  "lobby": {
+    "settings": {}
+  },
+  "display": {
+    "slots": [
+      "honor"
+    ]
+  }
+}

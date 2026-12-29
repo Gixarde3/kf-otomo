@@ -1,0 +1,977 @@
+# otomo Helm chart (PREVIEW). docs/guide/helm-preview.md is the guide; deploy/compose.yaml is the
+# reference this file follows. Every service here is the Compose service of the same name, with the
+# same image, ports and environment, so a setting documented for Compose means the same here.
+#
+# Kubernetes Service names are the Compose names (`session`, `admin-auth`, ...) so that the URLs
+# services use for each other (http://session:8081) are unchanged. That is why the chart installs
+# one otomo per namespace and does not prefix names with the release. The one rename:
+# Compose's `gateway_dev` is `gateway-dev` here (a Service name cannot contain `_`).
+
+global:
+  # Published images are <imageRegistry>/otomo-<name>:<imageTag> (.github/workflows/images.yml).
+  imageRegistry: ghcr.io/otomo-live
+  # The release to install. Empty means the chart's appVersion.
+  imageTag: ""
+  imagePullPolicy: IfNotPresent
+  imagePullSecrets: []
+  # Optional digest-pinned references, keyed by the names in a release's images.lock
+  # (`auth=ghcr.io/otomo-live/otomo-auth@sha256:...`). A name listed here wins over
+  # imageRegistry/imageTag. docs/guide/helm-preview.md shows how to turn images.lock into this map.
+  images: {}
+
+# The build profile (deploy/profiles/<name>.env): the same keys, the same meaning.
+environment: production
+publicHost: play.example.com
+configChannel: live
+
+# The compose profiles, as switches. A service below that names a `profile` runs only when that
+# profile is on, exactly like COMPOSE_PROFILES in deploy/.env.
+profiles:
+  # The services #320 made optional, on by default as in deploy/.env.example
+  # (COMPOSE_PROFILES=economy,chat,matchmaker,allocator). `allocator` also carries the Gameplay
+  # Proxy. With one off, the gateways answer its routes with 404 not_available
+  # (docs/architecture/optional-services.md).
+  economy: true
+  chat: true
+  matchmaker: true
+  allocator: true
+  telemetry: false
+  # Regions and federation (services/fleet): enrolment, the mutual-TLS link and the fleet view.
+  fleet: false
+  # The AI egress service (services/ai_egress): AI features stay off until it is on and enabled.
+  ai: false
+  # The public front: edge (in behind-proxy mode: TLS ends at your ingress or load balancer) and
+  # the documentation site it serves under /docs/.
+  edge: false
+  # Cloudflare Tunnel connector in front of edge. Needs `edge` and secrets.tunnelToken.
+  tunnel: false
+  # The game's own site (an image you build; set services.wiki-site.imageRef).
+  site: false
+  # A second Gameplay Proxy (design/39).
+  proxyFleet: false
+  # The MCP server for agents (services/cli).
+  agent: false
+  # Example dedicated game servers (an image you build; set gameservers.imageRef).
+  gameservers: false
+
+# Existing Secrets. The chart never creates or generates a secret.
+secrets:
+  # Environment-style keys, the same names as deploy/.env: AUTH_RW_PASSWORD, CONFIG_RW_PASSWORD,
+  # SESSION_RW_PASSWORD, PATCH_RO_PASSWORD, PATCH_RW_PASSWORD, ADMIN_AUTH_RW_PASSWORD,
+  # ALLOCATOR_RW_PASSWORD, OPS_RW_PASSWORD, ECONOMY_RW_PASSWORD, MATCHMAKER_RW_PASSWORD,
+  # CHAT_RW_PASSWORD, TELEMETRY_RW_PASSWORD (with telemetry), FLEET_RW_PASSWORD (with fleet),
+  # AI_EGRESS_RW_PASSWORD (with ai), VALKEY_PASSWORD, and optionally OTOMO_MCP_FORWARD_KEY. `kubectl create secret generic otomo-env --from-env-file=deploy/.env`
+  # makes it from a Compose host's file.
+  env: otomo-env
+  # Files: deploy/secrets/service_keys/*.key.
+  serviceKeys: otomo-service-keys
+  # Files: auth_signing_key.pem, device_pepper, and the sign-in provider files
+  # (auth_steam_webapi.key, auth_google_client.secret, auth_oauth_discord.secret,
+  # auth_oauth_epic.secret; may be empty).
+  auth: otomo-auth
+  # Files: deploy/secrets/admin_auth/ (signing_key.pem, totp.key, root_password).
+  adminAuth: otomo-admin-auth
+  # Files: deploy/secrets/allocator/signing_key.pem.
+  allocator: otomo-allocator
+  # Files: deploy/secrets/telemetry/hmac.key (profile telemetry).
+  telemetry: otomo-telemetry
+  # Optional. Files: deploy/secrets/cdn/ (cdn_access_key, cdn_secret_key, and `disable`, the
+  # CDN kill switch). Empty: no CDN secrets are mounted.
+  cdn: ""
+  # Files: deploy/secrets/fleet/ (ca.crt, ca.key), the region CA (profile fleet).
+  fleet: otomo-fleet
+  # Optional. Files: deploy/secrets/ai/ (provider keys named by AI_EGRESS_*_KEY_FILE; profile ai).
+  ai: ""
+  # Optional. Files: the store and payment credentials economy reads (Google service account,
+  # Stripe keys, Apple root certificates), named by ECONOMY_*_FILE and mounted at
+  # /run/secrets/economy. Empty: none mounted, and those stores stay off.
+  economy: ""
+  # Optional. Files: deploy/secrets/chat_translation/.
+  chatTranslation: ""
+  # Optional (profile tunnel). A Secret with the key TUNNEL_TOKEN.
+  tunnelToken: ""
+
+# Postgres is not part of the chart: run it yourself (a managed service, an operator, or the
+# Compose HA profile's Patroni pair) and provision it once with deploy/postgres/init/01-provision.sh
+# (and deploy/postgres/provision-telemetry.sh, provision-fleet.sh and provision-ai.sh for the
+# telemetry, fleet and ai profiles: Compose runs those as one-shot containers, the chart does not).
+database:
+  host: postgres
+  port: 5432
+  sslmode: disable
+  # A connection pooler in transaction mode (PgBouncer). On: every service's runtime
+  # *_DATABASE_URL points at the pooler, while migrations and *_DATABASE_DIRECT_URL (the
+  # connections that need a session: advisory locks held across statements, LISTEN) go to
+  # database.host. The chart does not run the pooler; point it at yours.
+  pgbouncer:
+    enabled: false
+    host: pgbouncer
+    port: 6432
+  # A streaming replica (or a pooler in front of replicas) for read-heavy paths. Set: services
+  # get *_DATABASE_READ_URL on this host; empty, they read from the primary.
+  readHost: ""
+  readPort: 5432
+
+# Valkey is not part of the chart either.
+valkey:
+  host: valkey
+  port: 6379
+  # Valkey Sentinel. On: every service's <SERVICE>_VALKEY_URL names the Sentinels instead of a
+  # server (valkey://...@<first>/<db>?master_set=<masterName>&addr=<next>...), and the client asks
+  # them for the primary and follows a failover (design/46 §5); host/port above are then unused.
+  # The Sentinels must accept the same password as the servers.
+  sentinel:
+    enabled: false
+    # Comma-separated host:port list.
+    addrs: "valkey-sentinel-0.valkey-sentinel:26379,valkey-sentinel-1.valkey-sentinel:26379,valkey-sentinel-2.valkey-sentinel:26379"
+    masterName: otomo
+  # Shared rate limiters for gateway, gateway-dev, auth and admin-auth (design/38 §4). With
+  # several copies of each this should stay on: without it every copy counts on its own.
+  sharedLimiters: true
+  sharedLimiterDb: 5
+
+# Volumes several copies share, so the storage class must offer ReadWriteMany (NFS, CephFS,
+# EFS, Azure Files, ...). docs/architecture/deployment-and-operations.md says why each is shared.
+storage:
+  storageClassName: ""
+  accessMode: ReadWriteMany
+  claims:
+    # auth exports the player JWKS here; every player-token verifier reads it.
+    jwks: {size: 64Mi}
+    # Config writes content blobs, Patch reads them.
+    blobs: {size: 10Gi}
+    # Patch's recordings.
+    recordings: {size: 10Gi}
+    # Telemetry's crash logs (profile telemetry).
+    telemetry-data: {size: 2Gi, profile: telemetry}
+
+# Addresses allowed to name a client in X-Forwarded-For. Compose uses fixed bridge subnets; in a
+# cluster it is the pod network. Set it to your cluster's pod CIDR, and keep networkPolicy on so
+# that only gateway pods can reach auth's player listener.
+network:
+  podCIDR: 10.244.0.0/16
+  # Gateway's trusted fronts: the edge pods (and your ingress controller if it talks to gateway).
+  gatewayTrustedProxies: 10.244.0.0/16
+  # Edge's trusted fronts: the ingress controller or load balancer in front of it.
+  edgeTrustedFronts: 10.244.0.0/16
+
+networkPolicy:
+  # Restricts auth's player listener (:8080) to gateway pods, which is what Compose's separate
+  # otomo-gateway network does. Needs a CNI that enforces NetworkPolicy.
+  enabled: true
+
+# Run `admin-auth bootstrap-root` after every install and upgrade, as up.sh does.
+bootstrapRoot: true
+
+# Ingress in front of edge (profile edge). TLS ends here, so edge runs in behind-proxy mode.
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  tlsSecret: ""
+
+# Defaults for every Deployment.
+podDefaults:
+  replicas: 3
+  # Spread copies over zones and nodes when the cluster has them (soft: never blocks scheduling).
+  spreadZones: true
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    fsGroup: 65532
+    seccompProfile: {type: RuntimeDefault}
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities: {drop: [ALL]}
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {memory: 256Mi}
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+
+# The image that copies a private key file into place with mode 0400 before a service starts
+# (auth, admin-auth and the allocator refuse a key that group or other can read, and a Secret
+# volume mounted with an fsGroup is group-readable).
+keyCopyImage: busybox:1.37.0
+
+gameservers:
+  replicas: 2
+  imageRef: ""
+  capacity: 4
+
+# The services, one entry per Compose service. Keys:
+#   image          the published image name (otomo-<image>); imageRef overrides with a full reference
+#   profile        the compose profile it belongs to, if any
+#   replicas       copies (podDefaults.replicas when unset)
+#   ports          name -> container port; the Service publishes the same numbers
+#   probes         {port, liveness, readiness} HTTP paths, or {tcp: <port>}
+#   databases      each: urlVar, role, name (database), passwordKey (in secrets.env), migrate
+#   valkey         {prefix, db} or {prefix, limiter: true}: sets <prefix>_VALKEY_URL (+ sentinel)
+#   privateKeys    {secret, path}: a key Secret copied to path with mode 0400
+#   secretMounts   {secret, path, optional}: a Secret (by its key under `secrets`) mounted read-only
+#   claims         {claim, path, readOnly}: a shared volume from storage.claims
+#   env            plain settings; values go through tpl, so {{ .Values.publicHost }} works
+#   secretEnv      {name, key}: an env var from secrets.env
+services:
+  auth:
+    image: auth
+    ports: {http: 8080, internal: 8081, metrics: 9090}
+    probes: {port: 9090, liveness: /healthz, readiness: /readyz}
+    databases:
+      - {urlVar: AUTH_DATABASE_URL, role: auth_rw, name: auth, passwordKey: AUTH_RW_PASSWORD, migrate: true}
+    valkey: {prefix: AUTH, limiter: true}
+    privateKeys:
+      - {secret: auth, path: /run/secrets/auth}
+    secretMounts:
+      - {secret: serviceKeys, path: /run/secrets/service_keys}
+    claims:
+      - {claim: jwks, path: /run/secrets/jwks}
+    # Second Service name: the gateway reaches auth as auth-via-gateway (compose.yaml).
+    extraServiceNames: [auth-via-gateway]
+    env:
+      AUTH_APPLE_CLIENT_IDS: ""
+      AUTH_APPLE_REQUIRE_NONCE: "true"
+      AUTH_OAUTH_EPIC_CLIENT_ID: ""
+      AUTH_OAUTH_EPIC_CLIENT_SECRET_FILE: /run/secrets/auth/auth_oauth_epic.secret
+      AUTH_OAUTH_EPIC_LABEL: Epic Games
+      AUTH_OAUTH_EPIC_REDIRECT_URIS: ""
+      AUTH_OAUTH_EPIC_ISSUERS: https://api.epicgames.dev/epic/oauth/v2
+      AUTH_OAUTH_EPIC_JWKS_URL: https://api.epicgames.dev/epic/oauth/v2/.well-known/jwks.json
+      AUTH_OAUTH_EPIC_TOKEN_URL: https://api.epicgames.dev/epic/oauth/v2/token
+      AUTH_OAUTH_EPIC_TOKEN_AUTH: basic
+      AUTH_OAUTH_EPIC_ALLOW_LOOPBACK: "false"
+      AUTH_RETENTION_LOGIN_EVENTS: 2160h
+      AUTH_RETENTION_REFRESH_TOKENS: 168h
+      AUTH_RETENTION_CREATE_BUDGET: 2h
+      AUTH_LISTEN_ADDR: ":8080"
+      AUTH_INTERNAL_ADDR: ":8081"
+      AUTH_METRICS_ADDR: ":9090"
+      AUTH_SIGNING_KEY_PATH: /run/secrets/auth/auth_signing_key.pem
+      AUTH_DEVICE_PEPPER_FILE: /run/secrets/auth/device_pepper
+      AUTH_JWKS_EXPORT_PATH: /run/secrets/jwks/player_jwks.json
+      AUTH_DB_MAX_CONNS: "8"
+      AUTH_ISSUER: https://auth.otomo.internal
+      AUTH_AUDIENCE: otomo:player
+      AUTH_TRUSTED_PROXIES: "{{ .Values.network.podCIDR }}"
+      GATE_SNAPSHOT_URL: http://ops:8081/internal/ops/snapshot
+      GATE_SERVICE_KEY_PATH: /run/secrets/service_keys/ops_auth.key
+      GATE_ENFORCE_CLIENT_VERSION: "off"
+      GATE_ENFORCE_MAINTENANCE: "off"
+      AUTH_STEAM_APP_ID: ""
+      AUTH_STEAM_WEBAPI_KEY_FILE: /run/secrets/auth/auth_steam_webapi.key
+      AUTH_STEAM_IDENTITY: otomo-auth
+      AUTH_SESSION_KEY_FILE: /run/secrets/service_keys/auth_session.key
+      AUTH_GOOGLE_CLIENT_ID: ""
+      AUTH_GOOGLE_CLIENT_SECRET_FILE: /run/secrets/auth/auth_google_client.secret
+      AUTH_OAUTH_PROVIDERS: ""
+      AUTH_OAUTH_DISCORD_LABEL: Discord
+      AUTH_OAUTH_DISCORD_CLIENT_ID: ""
+      AUTH_OAUTH_DISCORD_CLIENT_SECRET_FILE: /run/secrets/auth/auth_oauth_discord.secret
+      AUTH_OAUTH_DISCORD_TOKEN_URL: https://discord.com/api/oauth2/token
+      AUTH_OAUTH_DISCORD_USERINFO_URL: https://discord.com/api/users/@me
+      AUTH_OAUTH_DISCORD_REDIRECT_URIS: ""
+      AUTH_OAUTH_DISCORD_ALLOW_LOOPBACK: "false"
+
+  admin-auth:
+    image: admin_auth
+    ports: {http: 8080, metrics: 9090}
+    probes: {port: 9090, liveness: /healthz, readiness: /readyz}
+    databases:
+      - {urlVar: ADMIN_AUTH_DATABASE_URL, role: admin_auth_rw, name: admin_auth, passwordKey: ADMIN_AUTH_RW_PASSWORD, migrate: true}
+    valkey: {prefix: ADMIN_AUTH, limiter: true}
+    privateKeys:
+      - {secret: adminAuth, path: /run/secrets/admin_auth}
+    env:
+      ADMIN_AUTH_LISTEN_ADDR: ":8080"
+      ADMIN_AUTH_METRICS_ADDR: ":9090"
+      ADMIN_AUTH_DB_MAX_CONNS: "8"
+      ADMIN_AUTH_SIGNING_KEY_PATH: /run/secrets/admin_auth/signing_key.pem
+      ADMIN_AUTH_TOTP_KEY_PATH: /run/secrets/admin_auth/totp.key
+      ADMIN_AUTH_ROOT_PASSWORD_FILE: /run/secrets/admin_auth/root_password
+      ADMIN_AUTH_ISSUER: https://admin-auth.otomo.internal
+      ADMIN_AUTH_AUDIENCE: otomo:staff
+      ADMIN_AUTH_PUBLIC_URL: http://localhost:8090
+      ADMIN_AUTH_SERVICE_ACCOUNTS_ENABLED: ""
+    secretEnv:
+      - {name: ADMIN_AUTH_TRUSTED_CLIENT_IP_KEY, key: OTOMO_MCP_FORWARD_KEY, optional: true}
+
+  session:
+    image: session
+    ports: {http: 8080, internal: 8081, metrics: 9090}
+    probes: {port: 9090, liveness: /healthz, readiness: /readyz}
+    databases:
+      - {urlVar: SESSION_DATABASE_URL, role: session_rw, name: session, passwordKey: SESSION_RW_PASSWORD, migrate: true}
+    valkey: {prefix: SESSION, db: 0}
+    secretMounts:
+      - {secret: serviceKeys, path: /run/secrets/service_keys}
+    claims:
+      - {claim: jwks, path: /run/secrets/jwks, readOnly: true}
+    env:
+      SESSION_AGE_TRUST_CLIENT: "false"
+      SESSION_DATA_ERASE_COOLDOWN: 72h
+      SESSION_DATA_EXPORT_COOLDOWN: 24h
+      # The data-rights fan-out to the optional services: empty when the profile is off.
+      SESSION_PRIVACY_CHAT_URL: "{{ if .Values.profiles.chat }}http://chat:8081{{ end }}"
+      SESSION_PRIVACY_CHAT_KEY_PATH: /run/secrets/service_keys/chat_session.key
+      SESSION_PRIVACY_MATCHMAKER_URL: "{{ if .Values.profiles.matchmaker }}http://matchmaker:8081{{ end }}"
+      SESSION_PRIVACY_MATCHMAKER_KEY_PATH: /run/secrets/service_keys/matchmaker_session.key
+      SESSION_PRIVACY_TELEMETRY_URL: ""
+      SESSION_PRIVACY_TELEMETRY_KEY_PATH: /run/secrets/service_keys/telemetry_session.key
+      SESSION_LISTEN_ADDR: ":8080"
+      SESSION_INTERNAL_ADDR: ":8081"
+      SESSION_METRICS_ADDR: ":9090"
+      SESSION_DB_MAX_CONNS: "8"
+      SESSION_PLAYER_JWKS_FILE: /run/secrets/jwks/player_jwks.json
+      SESSION_PLAYER_ISSUER: https://auth.otomo.internal
+      SESSION_PLAYER_AUDIENCE: otomo:player
+      SESSION_STAFF_JWKS_URL: http://admin-auth:8080/.well-known/jwks.json
+      SESSION_STAFF_ISSUER: https://admin-auth.otomo.internal
+      SESSION_STAFF_AUDIENCE: otomo:staff
+      SESSION_PATCH_URL: http://patch:8081
+      SESSION_PATCH_KEY_PATH: /run/secrets/service_keys/patch_session.key
+      SESSION_RULES_CHANNEL: live
+      SESSION_ALLOCATOR_URL: http://allocator:8080
+      SESSION_ALLOCATOR_KEY_PATH: /run/secrets/service_keys/allocator_session.key
+      SESSION_ECONOMY_URL: http://economy:8081
+      SESSION_ECONOMY_KEY_PATH: /run/secrets/service_keys/economy_session.key
+      SESSION_AUTH_URL: http://auth:8081
+      SESSION_AUTH_KEY_PATH: /run/secrets/service_keys/auth_session.key
+      SESSION_CALLBACK_KEY_PATH: /run/secrets/service_keys/session_allocator.key
+      SESSION_MATCHMAKER_KEY_PATH: /run/secrets/service_keys/session_matchmaker.key
+      SESSION_CHAT_KEY_PATH: /run/secrets/service_keys/session_chat.key
+      SESSION_ECONOMY_CALLER_KEY_PATH: /run/secrets/service_keys/session_economy.key
+      SESSION_REQUIRE_RELEASE_HEADER: "false"
+      GATE_SNAPSHOT_URL: http://ops:8081/internal/ops/snapshot
+      GATE_SERVICE_KEY_PATH: /run/secrets/service_keys/ops_session.key
+      GATE_ENFORCE_CLIENT_VERSION: "off"
+      GATE_ENFORCE_MAINTENANCE: "off"
+
+  allocator:
+    image: allocator
+    profile: allocator
+    ports: {http: 8080, metrics: 9090}
+    probes: {port: 9090, liveness: /healthz, readiness: /readyz}
+    databases:
+      - {urlVar: ALLOCATOR_DATABASE_URL, role: allocator_rw, name: allocator, passwordKey: ALLOCATOR_RW_PASSWORD, migrate: true}
+    privateKeys:
+      - {secret: allocator, path: /run/secrets/allocator}
+    secretMounts:
+      - {secret: serviceKeys, path: /run/secrets/service_keys}
+    env:
+      ALLOCATOR_RETENTION_ENDED_ALLOCATIONS: 2160h
+      ALLOCATOR_LISTEN_ADDR: ":8080"
+      ALLOCATOR_METRICS_ADDR: ":9090"
+      ALLOCATOR_DB_MAX_CONNS: "8"
+      ALLOCATOR_SESSION_KEY_PATH: /run/secrets/service_keys/allocator_session.key
+      ALLOCATOR_GAMESERVER_KEY_PATH: /run/secrets/service_keys/allocator_gameserver.key
+      ALLOCATOR_CALLBACK_KEY_PATH: /run/secrets/service_keys/session_allocator.key
+      ALLOCATOR_PROXY_KEY_PATH: /run/secrets/service_keys/allocator_proxy.key
+      ALLOCATOR_MATCHMAKER_KEY_PATH: /run/secrets/service_keys/allocator_matchmaker.key
+      ALLOCATOR_DASHBOARD_KEY_PATH: /run/secrets/service_keys/allocator_dashboard.key
+      ALLOCATOR_PATCH_KEY_PATH: /run/secrets/service_keys/allocator_patch.key
+      ALLOCATOR_SESSION_URL: http://session:8081
+      ALLOCATOR_MATCHMAKER_URL: http://matchmaker:8081
+      ALLOCATOR_MATCHMAKER_CALLBACK_KEY_PATH: /run/secrets/service_keys/matchmaker_allocator.key
+      ALLOCATOR_PUBLIC_ADDRESS: "{{ .Values.publicHost }}"
+      ALLOCATOR_PUBLIC_PORT: "27000"
+      ALLOCATOR_REGION: default
+      ALLOCATOR_P2P_ENABLED: "false"
+      ALLOCATOR_P2P_ALLOW_UNPROFILED: "false"
+      ALLOCATOR_SIGNING_KEY_PATH: /run/secrets/allocator/signing_key.pem
+
+  ops:
+    image: ops
+    ports: {http: 8080, internal: 8081, metrics: 9090}
+    probes: {port: 9090, liveness: /healthz, readiness: /readyz}
+    databases:
+      - {urlVar: OPS_DATABASE_URL, role: ops_rw, name: ops, passwordKey: OPS_RW_PASSWORD, migrate: true}
+    secretMounts:
+      - {secret: serviceKeys, path: /run/secrets/service_keys}
+    env:
+      OPS_LISTEN_ADDR: ":8080"
+      OPS_INTERNAL_ADDR: ":8081"
+      OPS_METRICS_ADDR: ":9090"
+      OPS_DB_MAX_CONNS: "4"
+      OPS_SERVICE_KEY_PATHS: gateway=/run/secrets/service_keys/ops_gateway.key,auth=/run/secrets/service_keys/ops_auth.key,session=/run/secrets/service_keys/ops_session.key
+      OPS_ADMIN_KEY_PATHS: viewer=/run/secrets/service_keys/ops_admin_viewer.key,live_ops=/run/secrets/service_keys/ops_admin_live_ops.key,admin=/run/secrets/service_keys/ops_admin_admin.key
+      OPS_PATCH_URL: http://patch:8081
+      OPS_PATCH_KEY_PATH: /run/secrets/service_keys/patch_ops.key
+
+  matchmaker:
+    image: matchmaker
+    profile: matchmaker
+    ports: {http: 8080, internal: 8081, metrics: 9090}
+    probes: {port: 9090, liveness: /healthz, readiness: /readyz}
+    databases:
+      - {urlVar: MATCHMAKER_DATABASE_URL, role: matchmaker_rw, name: matchmaker, passwordKey: MATCHMAKER_RW_PASSWORD, migrate: true}
+    valkey: {prefix: MATCHMAKER, db: 2}
+    secretMounts:
+      - {secret: serviceKeys, path: /run/secrets/service_keys}
+    claims:
+      - {claim: jwks, path: /run/secrets/jwks, readOnly: true}
+    env:
+      MATCHMAKER_PRIVACY_KEY_PATH: /run/secrets/service_keys/matchmaker_session.key
+      MATCHMAKER_RETENTION_MATCHES: 2160h
+      MATCHMAKER_RETENTION_MATCH_RECORDS: 2160h
+      MATCHMAKER_RETENTION_QUEUE_ENTRIES: 720h
+      MATCHMAKER_REGION_MAX_LATENCY: 150ms
+      MATCHMAKER_REGION_WIDEN_AFTER: 20s
+      MATCHMAKER_FLEET_URL: ""
+      MATCHMAKER_LISTEN_ADDR: ":8080"
+      MATCHMAKER_INTERNAL_ADDR: ":8081"
+      MATCHMAKER_METRICS_ADDR: ":9090"
+      MATCHMAKER_DB_MAX_CONNS: "8"
+      MATCHMAKER_CALLBACK_KEY_PATH: /run/secrets/service_keys/matchmaker_allocator.key
+      MATCHMAKER_GAMESERVER_KEY_PATH: /run/secrets/service_keys/matchmaker_gameserver.key
+      MATCHMAKER_CHAT_KEY_PATH: /run/secrets/service_keys/matchmaker_chat.key
+      MATCHMAKER_PATCH_REPLAY_KEY_PATH: /run/secrets/service_keys/matchmaker_patch.key
+      MATCHMAKER_ECONOMY_URL: http://economy:8081
+      MATCHMAKER_ECONOMY_KEY_FILE: /run/secrets/service_keys/economy_matchmaker.key
+      MATCHMAKER_ECONOMY_TIMEOUT: 5s
+      MATCHMAKER_ALLOCATOR_URL: http://allocator:8080
+      MATCHMAKER_ALLOCATOR_KEY_FILE: /run/secrets/service_keys/allocator_matchmaker.key
+      MATCHMAKER_ALLOCATOR_TIMEOUT: 5s
+      MATCHMAKER_SESSION_URL: http://session:8081
+      MATCHMAKER_SESSION_KEY_FILE: /run/secrets/service_keys/session_matchmaker.key
+      MATCHMAKER_SESSION_TIMEOUT: 5s
+      MATCHMAKER_CLAIM_RETRY_INTERVAL: 1s
+      MATCHMAKER_PATCH_URL: http://patch:8081
+      MATCHMAKER_PATCH_KEY_FILE: /run/secrets/service_keys/patch_matchmaker.key
+      MATCHMAKER_RULES_CHANNEL: live
+      MATCHMAKER_ROSTER_ITEM_PREFIX: ""
+      MATCHMAKER_FORMATION_DEBOUNCE: 1s
+      MATCHMAKER_FORMATION_CLAIM_TTL: 30s
+      MATCHMAKER_REGION: default
+      MATCHMAKER_PLAYER_JWKS_FILE: /run/secrets/jwks/player_jwks.json
+      MATCHMAKER_PLAYER_ISSUER: https://auth.otomo.internal
+      MATCHMAKER_PLAYER_AUDIENCE: otomo:player
+
+  chat:
+    image: chat
+    profile: chat
+    ports: {internal: 8081, metrics: 9090}
+    probes: {port: 9090, liveness: /healthz, readiness: /readyz}
+    databases:
+      - {urlVar: CHAT_DATABASE_URL, role: chat_rw, name: chat, passwordKey: CHAT_RW_PASSWORD, migrate: true}
+    valkey: {prefix: CHAT, db: 3}
+    secretMounts:
+      - {secret: serviceKeys, path: /run/secrets/service_keys}
+      - {secret: chatTranslation, path: /run/secrets/chat_translation}
+    claims:
+      - {claim: jwks, path: /run/secrets/jwks, readOnly: true}
+    env:
+      CHAT_PRIVACY_KEY_PATH: /run/secrets/service_keys/chat_session.key
+      CHAT_RETENTION_MESSAGES: 8760h
+      CHAT_AGE_UNKNOWN_RESTRICTED: "false"
+      CHAT_MINOR_POLICY: "off"
+      # Optional (profile ai): chat answers translation as unavailable when ai-egress is absent.
+      CHAT_AI_EGRESS_URL: http://ai-egress:8081
+      CHAT_AI_EGRESS_KEY_FILE: /run/secrets/service_keys/ai_chat.key
+      CHAT_INTERNAL_ADDR: ":8081"
+      CHAT_METRICS_ADDR: ":9090"
+      CHAT_PLAYER_ADDR: ""
+      CHAT_PLAYER_KINDS: party,match
+      CHAT_PLAYER_JWKS_FILE: /run/secrets/jwks/player_jwks.json
+      CHAT_PLAYER_ISSUER: https://auth.otomo.internal
+      CHAT_PLAYER_AUDIENCE: otomo:player
+      CHAT_PLAYER_HOLD: 2500ms
+      CHAT_PLAYER_TYPING_TTL: 5s
+      CHAT_DB_MAX_CONNS: "8"
+      CHAT_ADAPTER_KEY_PATH: /run/secrets/service_keys/chat_adapter.key
+      CHAT_SESSION_URL: http://session:8081
+      CHAT_SESSION_KEY_FILE: /run/secrets/service_keys/session_chat.key
+      CHAT_SESSION_TIMEOUT: 2s
+      CHAT_MATCHMAKER_URL: http://matchmaker:8081
+      CHAT_MATCHMAKER_KEY_FILE: /run/secrets/service_keys/matchmaker_chat.key
+      CHAT_MATCHMAKER_TIMEOUT: 2s
+      CHAT_ECONOMY_URL: http://economy:8081
+      CHAT_ECONOMY_KEY_FILE: /run/secrets/service_keys/economy_chat.key
+      CHAT_ECONOMY_TIMEOUT: 2s
+      CHAT_PATCH_URL: http://patch:8081
+      CHAT_PATCH_KEY_FILE: /run/secrets/service_keys/patch_chat.key
+      CHAT_RULES_CHANNEL: live
+      CHAT_RULES_POLL_INTERVAL: 60s
+      CHAT_MEMBERSHIP_CACHE_TTL: 5s
+      CHAT_SWEEP_INTERVAL: 60s
+      CHAT_TRANSLATION_PROVIDER: none
+      CHAT_TRANSLATION_MODEL: ""
+      CHAT_TRANSLATION_URL: ""
+      CHAT_TRANSLATION_KEY_FILE: ""
+      CHAT_TRANSLATION_API_REVISION: ""
+      CHAT_TRANSLATION_THINKING: ""
+      CHAT_READ_TIMEOUT: 10s
+      CHAT_WRITE_TIMEOUT: 30s
+      CHAT_IDLE_TIMEOUT: 120s
+      CHAT_SHUTDOWN_TIMEOUT: 15s
+      CHAT_LOG_LEVEL: info
+
+  economy:
+    image: economy
+    profile: economy
+    ports: {http: 8080, internal: 8081, metrics: 9090}
+    probes: {port: 9090, liveness: /healthz, readiness: /readyz}
+    databases:
+      - {urlVar: ECONOMY_DATABASE_URL, role: economy_rw, name: economy, passwordKey: ECONOMY_RW_PASSWORD, migrate: true}
+    secretMounts:
+      - {secret: serviceKeys, path: /run/secrets/service_keys}
+      - {secret: economy, path: /run/secrets/economy}
+    claims:
+      - {claim: jwks, path: /run/secrets/jwks, readOnly: true}
+    env:
+      ECONOMY_RETENTION_BUDGETS: 2160h
+      ECONOMY_RETENTION_IDEMPOTENCY: 8760h
+      ECONOMY_RETENTION_MATCH_RECORDS: 8760h
+      ECONOMY_RETENTION_OPEN_CHECKOUTS: 720h
+      ECONOMY_RETENTION_PAYMENT_NOTIFICATIONS: 720h
+      ECONOMY_AGE_UNKNOWN_CAPPED: "false"
+      ECONOMY_MINOR_PURCHASE_CAP: "0"
+      ECONOMY_MINOR_SPEND_CAPS: ""
+      ECONOMY_MINOR_SPEND_WINDOW: 720h
+      # Store purchases and web payments (design/47). Empty: that store is off. Credential files go
+      # in secrets.economy, mounted at /run/secrets/economy.
+      ECONOMY_APPLE_BUNDLE_ID: ""
+      ECONOMY_APPLE_ROOT_CERTS: ""
+      ECONOMY_APPLE_ALLOW_SANDBOX: "false"
+      ECONOMY_GOOGLE_PACKAGE_NAME: ""
+      ECONOMY_GOOGLE_SERVICE_ACCOUNT_FILE: ""
+      ECONOMY_GOOGLE_PUSH_AUDIENCE: ""
+      ECONOMY_GOOGLE_PUSH_SERVICE_ACCOUNT: ""
+      ECONOMY_GOOGLE_ALLOW_TEST: "false"
+      ECONOMY_STRIPE_SECRET_KEY_FILE: ""
+      ECONOMY_STRIPE_WEBHOOK_SECRET_FILE: ""
+      ECONOMY_CHECKOUT_SUCCESS_URL: ""
+      ECONOMY_CHECKOUT_CANCEL_URL: ""
+      ECONOMY_LISTEN_ADDR: ":8080"
+      ECONOMY_INTERNAL_ADDR: ":8081"
+      ECONOMY_METRICS_ADDR: ":9090"
+      ECONOMY_DB_MAX_CONNS: "8"
+      ECONOMY_PLAYER_JWKS_FILE: /run/secrets/jwks/player_jwks.json
+      ECONOMY_PLAYER_ISSUER: https://auth.otomo.internal
+      ECONOMY_PLAYER_AUDIENCE: otomo:player
+      ECONOMY_SESSION_URL: http://session:8081
+      ECONOMY_SESSION_KEY_PATH: /run/secrets/service_keys/session_economy.key
+      ECONOMY_SESSION_TIMEOUT: 2s
+      ECONOMY_SERVICE_KEY_PATHS: gameserver=/run/secrets/service_keys/economy_gameserver.key,matchmaker=/run/secrets/service_keys/economy_matchmaker.key,session=/run/secrets/service_keys/economy_session.key,chat=/run/secrets/service_keys/economy_chat.key
+      ECONOMY_CONFIG_URL: http://config:8081
+      ECONOMY_CONFIG_CHANNEL: "{{ .Values.configChannel }}"
+      ECONOMY_CONFIG_KEY_PATH: /run/secrets/service_keys/config_service.key
+      ECONOMY_CONFIG_REFRESH: 60s
+      ECONOMY_STAFF_JWKS_URL: http://admin-auth:8080/.well-known/jwks.json
+      ECONOMY_STAFF_ISSUER: https://admin-auth.otomo.internal
+      ECONOMY_STAFF_AUDIENCE: otomo:staff
+      ECONOMY_RECONCILE_INTERVAL: 24h
+
+  config:
+    image: config
+    ports: {http: 8080, internal: 8081, metrics: 9090}
+    probes: {port: 9090, liveness: /healthz, readiness: /readyz}
+    databases:
+      - {urlVar: CONFIG_DATABASE_URL, role: config_rw, name: config, passwordKey: CONFIG_RW_PASSWORD, migrate: true}
+    secretMounts:
+      - {secret: serviceKeys, path: /run/secrets/service_keys}
+    claims:
+      - {claim: blobs, path: /var/lib/otomo/blobs}
+    env:
+      CONFIG_DB_MAX_CONNS: "8"
+      # Used only when database.readHost is set (CONFIG_DATABASE_READ_URL).
+      CONFIG_DB_READ_MAX_CONNS: "4"
+      CONFIG_LISTEN_ADDR: ":8080"
+      CONFIG_METRICS_ADDR: ":9090"
+      CONFIG_INTERNAL_ADDR: ":8081"
+      CONFIG_GAMESERVER_KEY_PATH: /run/secrets/service_keys/config_gameserver.key
+      CONFIG_SERVICE_KEY_PATH: /run/secrets/service_keys/config_service.key
+      CONFIG_BUNDLE_MAX_BYTES: "536870912"
+      CONFIG_BLOB_ROOT: /var/lib/otomo/blobs
+      CONFIG_STAFF_JWKS_URL: http://admin-auth:8080/.well-known/jwks.json
+      CONFIG_STAFF_ISSUER: https://admin-auth.otomo.internal
+      CONFIG_STAFF_AUDIENCE: otomo:staff
+
+  patch:
+    image: patch
+    ports: {http: 8080, internal: 8081, metrics: 9090}
+    probes: {port: 9090, liveness: /healthz, readiness: /readyz}
+    databases:
+      # Patch reads Config's releases as patch_ro, and owns the recording index as patch_rw.
+      - {urlVar: PATCH_DATABASE_URL, role: patch_ro, name: config, passwordKey: PATCH_RO_PASSWORD}
+      - {urlVar: PATCH_RECORDINGS_DATABASE_URL, role: patch_rw, name: patch, passwordKey: PATCH_RW_PASSWORD, migrate: true}
+    secretMounts:
+      - {secret: serviceKeys, path: /run/secrets/service_keys}
+      - {secret: cdn, path: /run/secrets/cdn}
+    claims:
+      - {claim: blobs, path: /var/lib/otomo/blobs, readOnly: true}
+      - {claim: recordings, path: /var/lib/otomo/recordings}
+      - {claim: jwks, path: /run/secrets/jwks, readOnly: true}
+    env:
+      PATCH_DB_MAX_CONNS: "4"
+      PATCH_RETENTION_RESOLVED_REPORTS: 180d
+      PATCH_RETENTION_UPLOAD_QUOTA: 30d
+      PATCH_LISTEN_ADDR: ":8080"
+      PATCH_METRICS_ADDR: ":9090"
+      PATCH_INTERNAL_ADDR: ":8081"
+      PATCH_BLOB_ROOT: /var/lib/otomo/blobs
+      PATCH_STAFF_JWKS_URL: http://admin-auth:8080/.well-known/jwks.json
+      PATCH_STAFF_ISSUER: https://admin-auth.otomo.internal
+      PATCH_STAFF_AUDIENCE: otomo:staff
+      PATCH_SESSION_KEY_PATH: /run/secrets/service_keys/patch_session.key
+      PATCH_OPS_KEY_PATH: /run/secrets/service_keys/patch_ops.key
+      PATCH_MATCHMAKER_KEY_PATH: /run/secrets/service_keys/patch_matchmaker.key
+      PATCH_CHAT_KEY_PATH: /run/secrets/service_keys/patch_chat.key
+      PATCH_GAMESERVER_KEY_PATH: /run/secrets/service_keys/patch_gameserver.key
+      PATCH_RECORDINGS_DB_MAX_CONNS: "4"
+      PATCH_RECORDING_ROOT: /var/lib/otomo/recordings
+      PATCH_RECORDING_MAX_BYTES: "67108864"
+      PATCH_PLAYER_JWKS_FILE: /run/secrets/jwks/player_jwks.json
+      PATCH_PLAYER_ISSUER: https://auth.otomo.internal
+      PATCH_PLAYER_AUDIENCE: otomo:player
+      PATCH_ALLOCATOR_URL: http://allocator:8080
+      PATCH_ALLOCATOR_KEY_FILE: /run/secrets/service_keys/allocator_patch.key
+      PATCH_MATCHMAKER_URL: http://matchmaker:8081
+      PATCH_MATCHMAKER_KEY_FILE: /run/secrets/service_keys/matchmaker_patch.key
+      PATCH_PLAYER_RECORDING_MAX_BYTES: "8388608"
+      PATCH_RECORDING_RETENTION: 30d
+      PATCH_RECORDING_RETENTION_SERVER: "0"
+      PATCH_RECORDING_DISK_CAP: "10737418240"
+      PATCH_AUTH_KEY_PATH: /run/secrets/service_keys/patch_auth.key
+      PATCH_CDN_ENDPOINT: ""
+      PATCH_CDN_BUCKET: ""
+      PATCH_CDN_PUBLIC_BASE: ""
+      PATCH_CDN_CHANNELS: live
+      PATCH_CDN_REDIRECT: "true"
+      PATCH_CDN_ACCESS_KEY_FILE: ""
+      PATCH_CDN_SECRET_KEY_FILE: ""
+      PATCH_CDN_DISABLE_FILE: /run/secrets/cdn/disable
+
+  dashboard:
+    image: dashboard
+    ports: {http: 8080, metrics: 9090}
+    probes: {port: 9090, liveness: /healthz, readiness: /readyz}
+    secretMounts:
+      - {secret: serviceKeys, path: /run/secrets/service_keys}
+    env:
+      DASHBOARD_LISTEN_ADDR: ":8080"
+      DASHBOARD_METRICS_ADDR: ":9090"
+      DASHBOARD_STAFF_JWKS_URL: http://admin-auth:8080/.well-known/jwks.json
+      DASHBOARD_STAFF_ISSUER: https://admin-auth.otomo.internal
+      DASHBOARD_STAFF_AUDIENCE: otomo:staff
+      # Your cluster's Prometheus and Loki: the chart does not run either.
+      DASHBOARD_PROMETHEUS_URL: http://prometheus:9090
+      DASHBOARD_LOKI_URL: http://loki:3100
+      DASHBOARD_TARGETS: auth=http://auth:9090,admin-auth=http://admin-auth:9090,config=http://config:9090,patch=http://patch:9090,session=http://session:9090,gateway=http://gateway:9090,gateway_dev=http://gateway-dev:9090,dashboard=http://dashboard:9090,allocator=http://allocator:9090,gameplay-proxy=http://gameplay-proxy:9090,ops=http://ops:9090,matchmaker=http://matchmaker:9090
+      DASHBOARD_ALLOCATOR_URL: http://allocator:8080
+      DASHBOARD_ALLOCATOR_KEY_PATH: /run/secrets/service_keys/allocator_dashboard.key
+      DASHBOARD_PATCH_URL: http://patch:8080
+      DASHBOARD_GAMESERVER_CHANNEL: "{{ .Values.configChannel }}"
+
+  admin-ui:
+    image: adminui
+    ports: {http: 8080}
+    probes: {port: 8080, liveness: /admin/, readiness: /admin/}
+    # nginx-unprivileged: its own user, not 65532.
+    podSecurityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+    adminUiEnvJson: true
+
+  gateway:
+    image: gateway
+    ports: {http: 8080, metrics: 9090}
+    probes: {port: 9090, liveness: /healthz, readiness: /readyz}
+    valkey: {prefix: GATEWAY, limiter: true}
+    secretMounts:
+      - {secret: serviceKeys, path: /run/secrets/service_keys}
+    claims:
+      - {claim: jwks, path: /run/secrets/jwks, readOnly: true}
+    # The player edge. ClusterIP by default: put edge (profile edge) or your own ingress in front.
+    serviceType: ClusterIP
+    env:
+      GATEWAY_LISTEN_ADDR: ":8080"
+      GATEWAY_METRICS_ADDR: ":9090"
+      GATEWAY_PLAYER_JWKS_FILE: /run/secrets/jwks/player_jwks.json
+      GATEWAY_PLAYER_ISSUER: https://auth.otomo.internal
+      GATEWAY_PLAYER_AUDIENCE: otomo:player
+      GATEWAY_STAFF_JWKS_URL: http://admin-auth:8080/.well-known/jwks.json
+      GATEWAY_STAFF_ISSUER: https://admin-auth.otomo.internal
+      GATEWAY_STAFF_AUDIENCE: otomo:staff
+      GATEWAY_UPSTREAM_AUTH_URL: http://auth-via-gateway:8080
+      GATEWAY_UPSTREAM_PATCH_URL: http://patch:8080
+      GATEWAY_UPSTREAM_SESSION_URL: http://session:8080
+      GATEWAY_UPSTREAM_ECONOMY_URL: http://economy:8080
+      GATEWAY_UPSTREAM_TELEMETRY_URL: http://telemetry:8080
+      GATEWAY_UPSTREAM_CHAT_URL: http://chat:8080
+      GATEWAY_UPSTREAM_MATCHMAKER_URL: http://matchmaker:8080
+      GATEWAY_UPSTREAM_ALLOCATOR_URL: http://allocator:8080
+      GATEWAY_READ_TIMEOUT: 10s
+      GATEWAY_WRITE_TIMEOUT: 30s
+      GATEWAY_IDLE_TIMEOUT: 120s
+      GATEWAY_TRUSTED_PROXIES: "{{ .Values.network.gatewayTrustedProxies }}"
+      GATE_SNAPSHOT_URL: http://ops:8081/internal/ops/snapshot
+      GATE_SERVICE_KEY_PATH: /run/secrets/service_keys/ops_gateway.key
+      GATE_ENFORCE_CLIENT_VERSION: "off"
+      GATE_ENFORCE_MAINTENANCE: "off"
+
+  # The staff plane. Never expose it: reach it with
+  # `kubectl port-forward svc/gateway-dev 8090:8080` (the cluster's version of the SSH tunnel).
+  gateway-dev:
+    image: gateway_dev
+    ports: {http: 8080, metrics: 9090}
+    probes: {port: 9090, liveness: /healthz, readiness: /readyz}
+    valkey: {prefix: GATEWAY_DEV, limiter: true}
+    secretMounts:
+      - {secret: serviceKeys, path: /run/secrets/service_keys}
+    env:
+      GATEWAY_DEV_UPSTREAM_FLEET_URL: http://fleet:8080
+      GATEWAY_DEV_UPSTREAM_AI_EGRESS_URL: http://ai-egress:8080
+      GATEWAY_DEV_LISTEN_ADDR: ":8080"
+      GATEWAY_DEV_METRICS_ADDR: ":9090"
+      GATEWAY_STAFF_JWKS_URL: http://admin-auth:8080/.well-known/jwks.json
+      GATEWAY_STAFF_ISSUER: https://admin-auth.otomo.internal
+      GATEWAY_STAFF_AUDIENCE: otomo:staff
+      GATEWAY_DEV_UPSTREAM_ADMINAUTH_URL: http://admin-auth:8080
+      GATEWAY_DEV_UPSTREAM_ADMINUI_URL: http://admin-ui:8080
+      GATEWAY_DEV_UPSTREAM_CONFIG_URL: http://config:8080
+      GATEWAY_DEV_UPSTREAM_DASHBOARD_URL: http://dashboard:8080
+      GATEWAY_DEV_UPSTREAM_PATCH_URL: http://patch:8080
+      GATEWAY_DEV_UPSTREAM_SESSION_URL: http://session:8080
+      GATEWAY_DEV_UPSTREAM_TELEMETRY_URL: http://telemetry:8080
+      GATEWAY_DEV_UPSTREAM_ECONOMY_URL: http://economy:8080
+      GATEWAY_DEV_UPSTREAM_OPS_URL: http://ops:8081
+      GATEWAY_DEV_OPS_ADMIN_KEY_PATHS: viewer=/run/secrets/service_keys/ops_admin_viewer.key,live_ops=/run/secrets/service_keys/ops_admin_live_ops.key,admin=/run/secrets/service_keys/ops_admin_admin.key
+      GATEWAY_DEV_READ_TIMEOUT: 10s
+      GATEWAY_DEV_WRITE_TIMEOUT: 30s
+      GATEWAY_DEV_IDLE_TIMEOUT: 120s
+      GATEWAY_DEV_ENVIRONMENT: "{{ .Values.environment }}"
+      GATEWAY_DEV_ENVIRONMENTS_FILE: ""
+      GATEWAY_DEV_UPSTREAM_MCP_URL: "{{ if .Values.profiles.agent }}http://mcp:8765{{ end }}"
+
+  # One copy only: a proxy's rooms live in its process, and every ticket names one address
+  # (design/39). More proxies are more entries (profile proxyFleet), each with its own address.
+  gameplay-proxy:
+    image: gameplay_proxy
+    profile: allocator
+    replicas: 1
+    strategy: Recreate
+    ports: {metrics: 9090}
+    udpPorts: {game: 27000}
+    probes: {port: 9090, liveness: /healthz, readiness: /readyz}
+    secretMounts:
+      - {secret: serviceKeys, path: /run/secrets/service_keys}
+    # Players reach the proxy over UDP: a LoadBalancer (or NodePort) with a stable address,
+    # which PROXY_PUBLIC_ADDRESS/PORT must name.
+    serviceType: LoadBalancer
+    env:
+      PROXY_LISTEN_ADDR: ":27000"
+      PROXY_METRICS_ADDR: ":9090"
+      PROXY_ALLOCATOR_URL: http://allocator:8080
+      PROXY_ALLOCATOR_KEY_PATH: /run/secrets/service_keys/allocator_proxy.key
+      PROXY_RELAY_ENABLED: "false"
+      PROXY_MAX_ROOMS: "10"
+      PROXY_REGION: default
+      PROXY_ID: ""
+      PROXY_PUBLIC_ADDRESS: "{{ .Values.publicHost }}"
+      PROXY_PUBLIC_PORT: "27000"
+
+  gameplay-proxy-b:
+    image: gameplay_proxy
+    profile: proxyFleet
+    replicas: 1
+    strategy: Recreate
+    ports: {metrics: 9090}
+    udpPorts: {game: 27000}
+    servicePortOverride: {game: 27001}
+    probes: {port: 9090, liveness: /healthz, readiness: /readyz}
+    secretMounts:
+      - {secret: serviceKeys, path: /run/secrets/service_keys}
+    serviceType: LoadBalancer
+    env:
+      PROXY_LISTEN_ADDR: ":27000"
+      PROXY_METRICS_ADDR: ":9090"
+      PROXY_ALLOCATOR_URL: http://allocator:8080
+      PROXY_ALLOCATOR_KEY_PATH: /run/secrets/service_keys/allocator_proxy.key
+      PROXY_RELAY_ENABLED: "false"
+      PROXY_MAX_ROOMS: "10"
+      PROXY_REGION: default
+      PROXY_ID: proxy-b
+      PROXY_PUBLIC_ADDRESS: "{{ .Values.publicHost }}"
+      PROXY_PUBLIC_PORT: "27001"
+
+  telemetry:
+    image: telemetry
+    profile: telemetry
+    ports: {http: 8080, internal: 8081, metrics: 9090}
+    probes: {port: 9090, liveness: /healthz, readiness: /readyz}
+    databases:
+      - {urlVar: TELEMETRY_DATABASE_URL, role: telemetry_rw, name: telemetry, passwordKey: TELEMETRY_RW_PASSWORD, migrate: true}
+    valkey: {prefix: TELEMETRY, db: 4}
+    secretMounts:
+      - {secret: telemetry, path: /run/secrets/telemetry}
+      - {secret: serviceKeys, path: /run/secrets/service_keys}
+    claims:
+      - {claim: jwks, path: /run/secrets/jwks, readOnly: true}
+      - {claim: telemetry-data, path: /var/lib/otomo/telemetry}
+    resources:
+      requests: {cpu: 20m, memory: 40Mi}
+      limits: {memory: 64Mi}
+    env:
+      TELEMETRY_INTERNAL_ADDR: ":8081"
+      TELEMETRY_PRIVACY_KEY_PATH: /run/secrets/service_keys/telemetry_session.key
+      TELEMETRY_LISTEN_ADDR: ":8080"
+      TELEMETRY_METRICS_ADDR: ":9090"
+      TELEMETRY_DB_MAX_CONNS: "6"
+      TELEMETRY_PLAYER_JWKS_FILE: /run/secrets/jwks/player_jwks.json
+      TELEMETRY_PLAYER_ISSUER: https://auth.otomo.internal
+      TELEMETRY_PLAYER_AUDIENCE: otomo:player
+      TELEMETRY_STAFF_JWKS_URL: http://admin-auth:8080/.well-known/jwks.json
+      TELEMETRY_STAFF_ISSUER: https://admin-auth.otomo.internal
+      TELEMETRY_STAFF_AUDIENCE: otomo:staff
+      TELEMETRY_HMAC_KEY_FILE: /run/secrets/telemetry/hmac.key
+      TELEMETRY_EVENT_SCHEMA_FILE: ""
+      TELEMETRY_LOG_ROOT: /var/lib/otomo/telemetry
+      TELEMETRY_LOG_MAX_MB: "512"
+      TELEMETRY_NEWEST_VERSION: ""
+      TELEMETRY_SESSION_RETENTION_DAYS: "90"
+      TELEMETRY_CRASH_EVENT_RETENTION_DAYS: "60"
+      TELEMETRY_SWEEP_INTERVAL: 1h
+      TELEMETRY_LOG_LEVEL: info
+      GOMEMLIMIT: 40MiB
+
+  # Behind-proxy mode only: TLS ends at the ingress (or the tunnel) in front of it.
+  edge:
+    image: edge
+    profile: edge
+    ports: {http: 8080}
+    probes: {tcp: 8080}
+    # nginx:alpine starts as root and drops to its worker user.
+    podSecurityContext: {seccompProfile: {type: RuntimeDefault}}
+    securityContext: {allowPrivilegeEscalation: false}
+    env:
+      EDGE_LISTEN_MODE: behind-proxy
+      EDGE_HTTP_PORT: "8080"
+      EDGE_SERVER_NAME: "{{ .Values.publicHost }}"
+      EDGE_GATEWAY_URL: http://gateway:8080
+      EDGE_DOCS_URL: http://wiki-docs:8080
+      EDGE_SITE_URL: "{{ if .Values.profiles.site }}http://wiki-site:8080{{ end }}"
+      EDGE_TRUSTED_FRONTS: "{{ .Values.network.edgeTrustedFronts }}"
+
+  wiki-docs:
+    image: wiki-docs
+    profile: edge
+    ports: {http: 8080}
+    probes: {port: 8080, liveness: /healthz, readiness: /healthz}
+    podSecurityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+
+  wiki-site:
+    image: wiki-site
+    profile: site
+    # Your site's image: up.sh builds it on the host from your content, it is not published.
+    imageRef: ""
+    ports: {http: 8080}
+    probes: {port: 8080, liveness: /healthz, readiness: /healthz}
+    podSecurityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+
+  cloudflared:
+    profile: tunnel
+    imageRef: cloudflare/cloudflared:2026.10.4
+    replicas: 2
+    args: [tunnel, --no-autoupdate, run]
+    tunnelToken: true
+
+  # Regions and federation (profile fleet, design/40 and design/48). One copy: the region CA
+  # signs link certificates and enrolment tokens, and several copies of it have not been audited
+  # (design/38 covers the services that existed before it). The link listener (7443) is the one
+  # port published outside the cluster, on fleet-public.
+  fleet:
+    image: fleet
+    profile: fleet
+    replicas: 1
+    ports: {http: 8080, link: 7443, metrics: 9090}
+    publicPorts: [link]
+    probes: {port: 9090, liveness: /healthz, readiness: /readyz}
+    databases:
+      - {urlVar: FLEET_DATABASE_URL, role: fleet_rw, name: fleet, passwordKey: FLEET_RW_PASSWORD, migrate: true}
+    secretMounts:
+      - {secret: fleet, path: /run/secrets/fleet}
+    claims:
+      - {claim: jwks, path: /run/secrets/jwks, readOnly: true}
+    resources:
+      requests: {cpu: 20m, memory: 32Mi}
+      limits: {memory: 48Mi}
+    env:
+      FLEET_LISTEN_ADDR: ":8080"
+      FLEET_LINK_ADDR: ":7443"
+      FLEET_METRICS_ADDR: ":9090"
+      FLEET_DB_MAX_CONNS: "4"
+      FLEET_JURISDICTION: default
+      FLEET_JURISDICTION_LABEL: ""
+      FLEET_LOCAL_REGION: default
+      FLEET_LINK_HOSTS: "{{ .Values.publicHost }}"
+      FLEET_LINK_PUBLIC_URL: ""
+      FLEET_CA_CERT_FILE: /run/secrets/fleet/ca.crt
+      FLEET_CA_KEY_FILE: /run/secrets/fleet/ca.key
+      FLEET_CERT_LIFETIME: 168h
+      FLEET_TOKEN_TTL: 24h
+      FLEET_PLAYER_JWKS_FILE: /run/secrets/jwks/player_jwks.json
+      FLEET_STAFF_JWKS_URL: http://admin-auth:8080/.well-known/jwks.json
+      FLEET_STAFF_ISSUER: https://admin-auth.otomo.internal
+      FLEET_STAFF_AUDIENCE: otomo:staff
+      FLEET_MATCHMAKER_URL: http://matchmaker:8081
+      FLEET_SESSION_URL: http://session:8081
+      FLEET_LOG_LEVEL: info
+      GOMEMLIMIT: 24MiB
+
+  # The AI egress service (profile ai, design/45): the one place provider keys and prompts leave
+  # from. Three copies: its state is in Postgres and its retention sweep is leader-locked.
+  ai-egress:
+    image: ai_egress
+    profile: ai
+    ports: {http: 8080, internal: 8081, metrics: 9090}
+    probes: {port: 9090, liveness: /healthz, readiness: /readyz}
+    databases:
+      - {urlVar: AI_EGRESS_DATABASE_URL, role: ai_egress_rw, name: ai_egress, passwordKey: AI_EGRESS_RW_PASSWORD, migrate: true}
+    secretMounts:
+      - {secret: serviceKeys, path: /run/secrets/service_keys}
+      - {secret: ai, path: /run/secrets/ai}
+    resources:
+      requests: {cpu: 20m, memory: 40Mi}
+      limits: {memory: 64Mi}
+    env:
+      AI_EGRESS_LISTEN_ADDR: ":8080"
+      AI_EGRESS_INTERNAL_ADDR: ":8081"
+      AI_EGRESS_METRICS_ADDR: ":9090"
+      AI_EGRESS_DB_MAX_CONNS: "4"
+      AI_EGRESS_STAFF_JWKS_URL: http://admin-auth:8080/.well-known/jwks.json
+      AI_EGRESS_STAFF_ISSUER: https://admin-auth.otomo.internal
+      AI_EGRESS_STAFF_AUDIENCE: otomo:staff
+      AI_EGRESS_CHAT_KEY_FILE: /run/secrets/service_keys/ai_chat.key
+      AI_EGRESS_ENABLED: "false"
+      # Compose mounts deploy/ai at /etc/otomo/ai for the policy file; here, name a file in
+      # secrets.ai (/run/secrets/ai/...) or leave it empty for the built-in policy.
+      AI_EGRESS_POLICY_FILE: ""
+      AI_EGRESS_DEPLOYMENT_PROVIDER: none
+      AI_EGRESS_DEPLOYMENT_URL: ""
+      AI_EGRESS_DEPLOYMENT_KEY_FILE: ""
+      AI_EGRESS_TEAM_PROVIDER: none
+      AI_EGRESS_TEAM_URL: ""
+      AI_EGRESS_TEAM_KEY_FILE: ""
+      AI_EGRESS_LOG_LEVEL: info
+      GOMEMLIMIT: 40MiB
+
+  mcp:
+    image: mcp
+    profile: agent
+    replicas: 1
+    ports: {http: 8765}
+    probes: {port: 8765, liveness: /healthz, readiness: /healthz}
+    args: [mcp, --env, "{{ .Values.environment }}", --http-service, ":8765"]
+    resources:
+      requests: {cpu: 10m, memory: 32Mi}
+      limits: {memory: 64Mi}
+    env:
+      OTOMO_URL: http://gateway-dev:8080
+      OTOMO_ENV_KIND: "{{ .Values.environment }}"
+      OTOMO_CONFIG_DIR: /tmp/otomo
+      OTOMO_MCP_ALLOW_WRITES: ""
+      OTOMO_MCP_TRUSTED_PROXY: "{{ .Values.network.podCIDR }}"
+      OTOMO_MCP_ALLOWED_ORIGINS: ""
+      GOMEMLIMIT: 40MiB
+    secretEnv:
+      - {name: OTOMO_MCP_FORWARD_KEY, key: OTOMO_MCP_FORWARD_KEY, optional: true}

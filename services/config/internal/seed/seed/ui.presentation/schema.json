@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "UI presentation",
+  "description": "Maps a Config namespace name to optional presentation metadata. Degradation is deliberate and one-way: a name this document mentions that the target namespace does not define is ignored, and a field the target schema defines that this document does not mention is appended to a trailing group (or, for a table column, stays in the column chooser). That is what lets a game add a column without every presentation document having to be rewritten.",
+  "type": "object",
+  "additionalProperties": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "title": { "type": "string" },
+      "order": { "type": "array", "items": { "type": "string" } },
+      "groups": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["label", "fields"],
+          "properties": {
+            "label": { "type": "string" },
+            "fields": { "type": "array", "items": { "type": "string" } }
+          }
+        }
+      },
+      "tables": {
+        "description": "How an array of records is laid out as a table, keyed by the JSON Pointer of the array (for example /rows). See design/17.",
+        "type": "object",
+        "propertyNames": { "pattern": "^/" },
+        "additionalProperties": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "label": { "type": "string", "description": "The column that names a row to a person." },
+            "columns": { "type": "array", "items": { "type": "string" }, "description": "The columns shown, in order. The others stay in the column chooser." },
+            "frozen": { "type": "array", "items": { "type": "string" }, "description": "Columns kept in view while scrolling sideways." },
+            "search": { "type": "array", "items": { "type": "string" }, "description": "Columns the search box matches." },
+            "rows": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": { "add": { "type": "boolean" }, "delete": { "type": "boolean" } }
+            },
+            "newRow": { "type": "object", "description": "Values a new row starts with, after each column's default." }
+          }
+        }
+      }
+    }
+  }
+}

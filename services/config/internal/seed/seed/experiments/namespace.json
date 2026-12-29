@@ -1,0 +1,4 @@
+{
+  "audience": "server",
+  "description": "A/B experiments: each one's id, assignment salt, variants and their weights in buckets of 10,000, eligibility expression, window, the metrics it is judged on and the minimum detectable effect it is sized for, and optionally the players it expects and the configuration it varies. Server-only: a salt lets anyone compute assignments. Gacha rates and loot tables may not be targeted. Seeded empty."
+}

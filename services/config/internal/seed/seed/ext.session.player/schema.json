@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Player extension declarations",
+  "description": "Declares what a player's ext column may hold. `schema` validates each ext write and must accept {} (a player with no extensions reads {}); `indexes` names the expression indexes a query needs, which a service builds only when its reconciliation flag is on. The seeded document declares no fields, so the platform refuses every non-empty ext write until a game publishes its own. `examples` holds one shaped declaration to copy — it is documentation, not the seed, and a game publishes its own draft rather than editing this file.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema"],
+  "properties": {
+    "schema": { "type": "object", "description": "A JSON Schema draft 2020-12 document describing one player's ext object." },
+    "indexes": { "type": "array", "maxItems": 8,
+                 "items": { "type": "object", "additionalProperties": false, "required": ["field", "type"],
+                            "properties": { "field": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" },
+                                            "type": { "type": "string", "enum": ["number", "text", "boolean"] } } } }
+  },
+  "examples": [
+    {
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "level": { "type": "integer", "minimum": 1 },
+          "title": { "type": "string", "maxLength": 32 }
+        }
+      },
+      "indexes": [
+        { "field": "level", "type": "number" }
+      ]
+    }
+  ]
+}

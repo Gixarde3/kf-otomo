@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Economy hooks",
+  "description": "Binds the studio's own HTTPS services to the economy's hook points. At its point the economy sends a POST signed with HMAC-SHA256 over the timestamp and the body (headers Otomo-Hook-Timestamp and Otomo-Hook-Signature: v1=<hex>), and the service answers allow, deny or modify. A modify may only lower the amounts (before_grant) or the line counts (after_match_result) of what the rules would pay; every ceiling and budget still applies to the lowered payout. A failed, slow, malformed or out-of-bounds answer is decided by on_error. The economy validates the document again when it loads a release (a match entry must name a declared class, offer or pool) and keeps the last good rules if it is refused. A hook can be switched off without a release from the admin API (PUT /api/admin/economy/hooks/{name}/switch).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["hooks"],
+  "properties": {
+    "hooks": {
+      "type": "array",
+      "title": "Hooks",
+      "description": "Called in this order at each point; a deny stops the chain and a modify passes the lowered amounts on. At most 16 hooks, at most 4 per point.",
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "point", "url", "secret", "on_error"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "Unique. The kill switch, the audit and the metrics use it, so keep it when the URL changes.",
+            "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+          },
+          "point": {
+            "type": "string",
+            "title": "Point",
+            "description": "before_grant (a reward class is paid; may modify), before_purchase (a shop offer is bought; allow or deny), before_spend (a gacha roll spends its cost; allow or deny), after_match_result (a dedicated match result is about to be paid, once per player; may modify).",
+            "enum": ["before_grant", "before_purchase", "before_spend", "after_match_result"]
+          },
+          "url": {
+            "type": "string",
+            "title": "URL",
+            "description": "The studio's endpoint. https only, no credentials in the URL; redirects are not followed.",
+            "pattern": "^https://[^/@#]+(/[^#]*)?$",
+            "maxLength": 2048
+          },
+          "secret": {
+            "type": "string",
+            "title": "Secret name",
+            "description": "The NAME of the key the request is signed with, never the key: the economy reads it from the file of that name in ECONOMY_HOOK_SECRETS_DIR (at least 32 bytes).",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+          },
+          "timeout_ms": {
+            "type": "integer",
+            "title": "Timeout (ms)",
+            "description": "How long the economy waits for the answer. Default 500, at most 2000.",
+            "minimum": 1,
+            "maximum": 2000
+          },
+          "on_error": {
+            "type": "string",
+            "title": "On error",
+            "description": "What an error, a timeout or an out-of-bounds answer does: allow (fail open, the operation proceeds) or block (fail closed, it is refused with hook_unavailable and may be retried).",
+            "enum": ["allow", "block"]
+          },
+          "match": {
+            "type": "array",
+            "title": "Match",
+            "description": "Optional. Only these subjects reach the hook: reward classes for before_grant and after_match_result, offer ids for before_purchase, pool ids for before_spend. Absent means every subject.",
+            "maxItems": 64,
+            "uniqueItems": true,
+            "items": {"type": "string", "pattern": "^[a-z0-9._:-]{1,128}$"}
+          }
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "hooks": [
+        {"name": "grant_guard", "point": "before_grant", "url": "https://hooks.example.com/otomo/grant", "secret": "grant_guard", "timeout_ms": 300, "on_error": "allow", "match": ["daily.login"]},
+        {"name": "spend_limit", "point": "before_purchase", "url": "https://hooks.example.com/otomo/purchase", "secret": "spend_limit", "on_error": "block"}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "place_request without members": { "match_id": "m-1", "members": [] },
+  "place_request with nine members": { "match_id": "m-1", "members": [
+    {"player_id":"1","credential":{"kind":"k","value":"v","expires_at":"2026-10-27T10:00:00Z"}},
+    {"player_id":"2","credential":{"kind":"k","value":"v","expires_at":"2026-10-27T10:00:00Z"}},
+    {"player_id":"3","credential":{"kind":"k","value":"v","expires_at":"2026-10-27T10:00:00Z"}},
+    {"player_id":"4","credential":{"kind":"k","value":"v","expires_at":"2026-10-27T10:00:00Z"}},
+    {"player_id":"5","credential":{"kind":"k","value":"v","expires_at":"2026-10-27T10:00:00Z"}},
+    {"player_id":"6","credential":{"kind":"k","value":"v","expires_at":"2026-10-27T10:00:00Z"}},
+    {"player_id":"7","credential":{"kind":"k","value":"v","expires_at":"2026-10-27T10:00:00Z"}},
+    {"player_id":"8","credential":{"kind":"k","value":"v","expires_at":"2026-10-27T10:00:00Z"}},
+    {"player_id":"9","credential":{"kind":"k","value":"v","expires_at":"2026-10-27T10:00:00Z"}}
+  ] },
+  "member without credential": { "match_id": "m-1", "members": [ { "player_id": "pl-1" } ] },
+  "loadout at revision zero": { "match_id": "m-1", "members": [ { "player_id": "pl-1", "credential": {"kind":"k","value":"v","expires_at":"2026-10-27T10:00:00Z"}, "loadout": {"schema_version":1,"revision":0,"document":{}} } ] },
+  "placement with an upper-case transport": { "match_id": "m-1", "transport": "ENet", "endpoint": {}, "expires_at": "2026-10-27T10:00:00Z" },
+  "placement with a string endpoint": { "match_id": "m-1", "transport": "enet", "endpoint": "203.0.113.7:27015", "expires_at": "2026-10-27T10:00:00Z" },
+  "descriptor without credential": { "transport": "enet", "endpoint": {} },
+  "error with an unknown code": { "code": "teapot", "message": "no" }
+}

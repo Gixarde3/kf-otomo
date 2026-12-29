@@ -1,0 +1,13 @@
+{
+  "lists": [
+    {
+      "name": "featured",
+      "enabled": true,
+      "window": "6h",
+      "refresh": "3h",
+      "limit": 20,
+      "filters": [],
+      "order": { "meta": "HumanCount", "direction": "desc" }
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "about": [
+    "Variant point resolution (design/37 §10.2). Every implementation of the rule replays these:",
+    "services/config/internal/experiment (the authority) and its copies, and the SDK's ExperimentsClient.",
+    "Each case resolves `document` for a player with `assignments` (experiment id to variant id) and",
+    "must produce `want`. Compare as JSON values: member order is not significant."
+  ],
+  "cases": [
+    {
+      "name": "not enrolled: the values as written, without the markers",
+      "assignments": {},
+      "document": {"title": "Shop", "banner": {"color": "blue", "$experiment": "banner_test", "$variants": {"red": {"color": "red"}}}},
+      "want": {"title": "Shop", "banner": {"color": "blue"}}
+    },
+    {
+      "name": "enrolled: the variant's members replace the members of the same name",
+      "assignments": {"banner_test": "red"},
+      "document": {"banner": {"color": "blue", "size": 2, "$experiment": "banner_test", "$variants": {"red": {"color": "red"}}}},
+      "want": {"banner": {"color": "red", "size": 2}}
+    },
+    {
+      "name": "a variant may add a member",
+      "assignments": {"banner_test": "red"},
+      "document": {"banner": {"color": "blue", "$experiment": "banner_test", "$variants": {"red": {"badge": "new"}}}},
+      "want": {"banner": {"color": "blue", "badge": "new"}}
+    },
+    {
+      "name": "a variant the point does not list: the values as written",
+      "assignments": {"banner_test": "green"},
+      "document": {"banner": {"color": "blue", "$experiment": "banner_test", "$variants": {"red": {"color": "red"}}}},
+      "want": {"banner": {"color": "blue"}}
+    },
+    {
+      "name": "points in arrays and nested points",
+      "assignments": {"outer": "b", "inner": "on"},
+      "document": {"tiles": [
+        {"id": 1, "$experiment": "outer", "$variants": {"b": {"id": 2, "extra": {"n": 1, "$experiment": "inner", "$variants": {"on": {"n": 5}}}}}},
+        {"id": 3}
+      ]},
+      "want": {"tiles": [{"id": 2, "extra": {"n": 5}}, {"id": 3}]}
+    },
+    {
+      "name": "a malformed point drops its markers and keeps its values",
+      "assignments": {"x": "a"},
+      "document": {"a": {"v": 1, "$experiment": "x"}, "b": {"v": 2, "$experiment": "x", "$variants": {"a": 7}}},
+      "want": {"a": {"v": 1}, "b": {"v": 2}}
+    }
+  ]
+}

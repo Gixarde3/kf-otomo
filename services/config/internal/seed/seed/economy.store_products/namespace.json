@@ -1,0 +1,4 @@
+{
+  "audience": "server",
+  "description": "What real-money purchases grant: each product's id in each app store and web payment driver, what one purchase pays in currencies and items, the value the minors' purchase cap counts, and the refund policy (clawback, flag or debt) that decides what a refund does when the player already spent part of the grant. Read only by the economy service; never reaches a client (the economy serves the catalogue to players itself). Seeded empty."
+}

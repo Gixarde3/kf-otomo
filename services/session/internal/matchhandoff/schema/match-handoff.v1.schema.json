@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:otomo:match-handoff:v1",
+  "title": "Otomo match handoff, version 1",
+  "description": "The wire shapes of the match handoff contract (design/27): what Session sends a transport to place a match, what the transport answers, what each client receives, and the typed error. Session reads nothing inside endpoint, meta or a loadout document; they are objects and nothing more.",
+  "$defs": {
+    "credential": {
+      "type": "object",
+      "required": ["kind", "value", "expires_at"],
+      "properties": {
+        "kind": { "type": "string", "minLength": 1, "description": "placement_claim for the Allocator's Ed25519 JWT; a transport may define others." },
+        "value": { "type": "string", "minLength": 1, "description": "Opaque to everything but the transport." },
+        "expires_at": { "type": "string", "format": "date-time" }
+      },
+      "additionalProperties": false
+    },
+    "loadout_snapshot": {
+      "type": "object",
+      "required": ["schema_version", "revision", "document"],
+      "properties": {
+        "schema_version": { "type": "integer", "minimum": 1 },
+        "revision": { "type": "integer", "minimum": 1 },
+        "document": { "type": "object" }
+      },
+      "additionalProperties": false
+    },
+    "member": {
+      "type": "object",
+      "required": ["player_id", "credential"],
+      "properties": {
+        "player_id": { "type": "string", "minLength": 1 },
+        "credential": { "$ref": "#/$defs/credential" },
+        "loadout": { "$ref": "#/$defs/loadout_snapshot" }
+      },
+      "additionalProperties": false
+    },
+    "transport_name": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,62}$"
+    },
+    "place_request": {
+      "type": "object",
+      "required": ["match_id", "members"],
+      "properties": {
+        "match_id": { "type": "string", "minLength": 1 },
+        "party_id": { "type": "string" },
+        "region": { "type": "string" },
+        "members": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": { "$ref": "#/$defs/member" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "placement": {
+      "type": "object",
+      "required": ["match_id", "transport", "endpoint", "expires_at"],
+      "properties": {
+        "match_id": { "type": "string", "minLength": 1 },
+        "transport": { "$ref": "#/$defs/transport_name" },
+        "region": { "type": "string" },
+        "endpoint": { "type": "object" },
+        "meta": { "type": "object" },
+        "expires_at": { "type": "string", "format": "date-time" }
+      },
+      "additionalProperties": false
+    },
+    "descriptor": {
+      "type": "object",
+      "required": ["transport", "endpoint", "credential"],
+      "properties": {
+        "transport": { "$ref": "#/$defs/transport_name" },
+        "region": { "type": "string" },
+        "endpoint": { "type": "object" },
+        "credential": { "$ref": "#/$defs/credential" },
+        "meta": { "type": "object" }
+      },
+      "additionalProperties": false
+    },
+    "error": {
+      "type": "object",
+      "required": ["code", "message"],
+      "properties": {
+        "code": {
+          "enum": [
+            "invalid_request", "no_capacity", "transport_unavailable", "match_conflict",
+            "claim_invalid", "claim_expired", "claim_reused", "claim_refused",
+            "unknown_match", "match_cancelled", "match_ended"
+          ]
+        },
+        "message": { "type": "string" }
+      },
+      "additionalProperties": false
+    }
+  },
+  "oneOf": [
+    { "$ref": "#/$defs/place_request" },
+    { "$ref": "#/$defs/placement" },
+    { "$ref": "#/$defs/descriptor" },
+    { "$ref": "#/$defs/error" }
+  ]
+}

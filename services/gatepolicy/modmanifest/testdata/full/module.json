@@ -1,0 +1,32 @@
+{
+  "$schema": "../../module.schema.json",
+  "manifest_version": 1,
+  "name": "tournaments",
+  "version": "1.2.0",
+  "description": "Scheduled brackets: sign-up, seeding and results.",
+  "otomo": ">=1.0.0 <2.0.0",
+  "depends": [
+    {"name": "leagues", "version": "^1.1.0"}
+  ],
+  "routes": [
+    {"method": "GET", "path": "/api/player/tournaments/", "upstream": "tournaments", "class": "session.read", "issuer": "player"},
+    {"method": "POST", "path": "/api/player/tournaments/{id}/signup", "upstream": "tournaments", "class": "session.write", "issuer": "player", "max_body": 4096},
+    {"method": "GET", "path": "/api/player/tournaments/{id}/bracket/events", "upstream": "tournaments", "class": "session.read", "issuer": "player", "stream": true},
+    {"method": "GET", "path": "/api/player/tournaments/public/schedule", "upstream": "tournaments", "class": "patch.read", "issuer": "public", "rate_limit": "general"}
+  ],
+  "secrets": [
+    {"name": "TOURNAMENTS_DATABASE_URL", "description": "Postgres connection string for the module's own database."}
+  ],
+  "migrations": {"dir": "migrations", "compat": "expand-only"},
+  "admin_panels": [
+    {"route": "/modules/tournaments", "title": "Tournaments", "bundle": "admin/panel.js", "min_role": "live_ops"}
+  ],
+  "mcp_tools": [
+    {"name": "tournaments.list", "class": "read", "description": "List scheduled and running tournaments."},
+    {"name": "tournaments.schedule", "class": "propose", "description": "Propose a new tournament for a person to approve."}
+  ],
+  "config_schemas": [
+    {"namespace": "tournaments", "audience": "server", "schema": "schemas/tournaments.json"},
+    {"namespace": "tournaments.display", "audience": "client", "schema": "schemas/display.json"}
+  ]
+}

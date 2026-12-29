@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Session loadout rules",
+  "description": "The loadout rules Session enforces (session.loadout): which schema version new loadouts are written in, how long an unsaved loadout lives, what Ready means for a save, and one JSON Schema (draft 2020-12) per schema version. Server-only. lifetime_seconds is optional; leave it out and a loadout is kept until the player changes it.",
+  "type": "object",
+  "required": [
+    "active_version",
+    "versions"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "active_version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The schema version new loadouts are written in; it must be a key of versions."
+    },
+    "lifetime_seconds": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 31622400,
+      "description": "Seconds a loadout survives without a save. Absent or 0: it never expires."
+    },
+    "ready_policy": {
+      "enum": [
+        "free",
+        "lock"
+      ],
+      "description": "free (default): a ready player may keep saving. lock: a ready player's save is refused until they un-ready."
+    },
+    "versions": {
+      "type": "object",
+      "minProperties": 1,
+      "description": "Schema version (a whole number from 1, no leading zeros) -> a JSON Schema for a whole loadout document of that schema_version.",
+      "propertyNames": {
+        "pattern": "^[1-9][0-9]*$"
+      },
+      "additionalProperties": {
+        "type": "object"
+      }
+    }
+  }
+}

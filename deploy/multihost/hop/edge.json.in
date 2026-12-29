@@ -1,0 +1,23 @@
+{
+  "host": "edge",
+  "listen": "172.31.254.2:7400",
+  "tls": {
+    "cert_file": "/run/secrets/hop/edge.crt",
+    "key_file": "/run/secrets/hop/edge.key",
+    "ca_file": "/run/secrets/hop/ca.crt"
+  },
+  "peers": [
+    {"name": "core", "addr": "@CORE_WG@:7400", "allow_from": ["@CORE_WG@/32"]}
+  ],
+  "serve": [
+    {"route": "gateway:9090", "peers": ["core"]},
+    {"route": "gateway_dev:9090", "peers": ["core"]},
+    {"route": "gameplay-proxy:9090", "peers": ["core"]}
+  ],
+  "forward": [
+    {"listen": ":8080", "names": ["session", "patch", "economy", "telemetry", "chat", "matchmaker", "allocator", "admin-auth", "config", "dashboard", "fleet"], "peer": "core", "from": ["172.31.251.0/24"]},
+    {"listen": ":8080", "names": ["auth-via-gateway"], "peer": "core", "from": ["172.31.252.0/24"]},
+    {"listen": ":8081", "names": ["ops", "config"], "peer": "core", "from": ["172.31.251.0/24"]},
+    {"listen": ":9090", "names": ["allocator", "matchmaker"], "peer": "core", "from": ["172.31.251.0/24"]}
+  ]
+}

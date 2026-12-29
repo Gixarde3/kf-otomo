@@ -1,0 +1,88 @@
+{
+  "tiers": [
+    {
+      "key": "rank_1",
+      "min_points": 200
+    },
+    {
+      "key": "rank_2",
+      "min_points": 500
+    },
+    {
+      "key": "rank_3",
+      "min_points": 900
+    },
+    {
+      "key": "rank_4",
+      "min_points": 1400
+    },
+    {
+      "key": "rank_5",
+      "min_points": 1900
+    },
+    {
+      "key": "rank_6",
+      "min_points": 2400
+    },
+    {
+      "key": "rank_7",
+      "min_points": 2900,
+      "floor": true
+    },
+    {
+      "key": "rank_8",
+      "min_points": 3400
+    },
+    {
+      "key": "rank_9",
+      "min_points": 3900
+    },
+    {
+      "key": "rank_10",
+      "min_points": 4400
+    },
+    {
+      "key": "rank_11",
+      "min_points": 4900
+    },
+    {
+      "key": "rank_12",
+      "min_points": 5400
+    },
+    {
+      "key": "rank_13",
+      "min_points": 5900
+    },
+    {
+      "key": "rank_14",
+      "min_points": 6400
+    },
+    {
+      "key": "rank_15",
+      "min_points": 6900
+    },
+    {
+      "key": "rank_16",
+      "min_points": 7500
+    }
+  ],
+  "rule_types": [
+    "crystal_scramble",
+    "flag_flight",
+    "rapid_ball",
+    "king_of_the_hill"
+  ],
+  "start_points": 200,
+  "floor": 200,
+  "ceiling": 7500,
+  "outcomes": {
+    "win": 50,
+    "loss": -20,
+    "regular_win": 50,
+    "regular_loss": -20
+  },
+  "outcome_limits": {
+    "regular_win": 2900,
+    "regular_loss": 2900
+  }
+}

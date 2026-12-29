@@ -1,0 +1,64 @@
+# The environments one admin console can work in.
+#
+# DEPRECATED: console federation replaces this relay (docs/guide/federate-deployments.md has the
+# migration). It keeps working, unchanged, for the deprecation window in
+# docs/reference/compatibility.md, and gateway_dev logs a warning while it is configured.
+#
+# Copy this file to deploy/environments/environments.yaml (git-ignored; the directory is
+# mounted read-only into gateway_dev), then set, in deploy/.env:
+#
+#     GATEWAY_DEV_ENVIRONMENTS_FILE=/etc/otomo/environments/environments.yaml
+#
+# and recreate gateway_dev:  docker compose up -d gateway_dev
+#
+# Leave the variable unset (the default) and gateway_dev behaves exactly as it did before
+# this file existed: one environment, no /env/ routes. JSON is accepted as well as YAML.
+# Every problem in the file is reported at start-up and stops gateway_dev, so a typo shows
+# as a failed start with a message, not as a half-working relay. Unknown keys are errors.
+#
+# What this does and does not do: gateway_dev relays /env/<name>/admin-auth/* and
+# /env/<name>/api/admin/* to the gateway_dev of another environment, passing the staff
+# token through untouched. That other gateway verifies the token with ITS OWN admin-auth
+# keys and applies ITS OWN role table. Each environment keeps its own staff accounts and
+# staff sign in once per environment. Nothing here grants anyone anything.
+#
+# Plain-language names: "production" is the live game; "staging" is the test copy of it.
+
+# The environment this gateway_dev itself serves. Optional: with no block, it is called by
+# its build profile (production, staging or dev) and labelled in plain words.
+local:
+  name: production # what the address bar and the switcher call it; a-z, 0-9, '-'
+  label: Live game # what staff read (max 80 characters)
+
+environments:
+  - name: staging
+    label: Test copy of the game
+    kind: staging # production | staging | dev (the remote's own answer must agree)
+
+    # The remote gateway_dev's base URL: scheme, host and port only. Where it is depends
+    # on how this container reaches the SSH forward (see deploy/docs/ADMIN-ACCESS.md,
+    # "Reaching the forward from the container"). Choose ONE:
+    #
+    # 1. Recommended. The forward listens on the otomo-net bridge's gateway address, which
+    #    compose.yaml gives the address 172.31.251.128 (the first of its ip_range; confirm with `ip -4 addr` on the host). Only containers on otomo-net (and the host
+    #    itself) can reach it. A non-loopback address needs allow_non_loopback.
+    upstream: http://172.31.251.128:18091
+    allow_non_loopback: true
+    #
+    # 2. The forward listens on the Docker host's loopback and gateway_dev shares the
+    #    host's network (network_mode: host in compose.yaml). Widest: it also loses the
+    #    compose service names this service needs, so it is NOT recommended.
+    #    upstream: http://127.0.0.1:18091
+    #
+    # 3. host.docker.internal, if gateway_dev is given
+    #    extra_hosts: ["host.docker.internal:host-gateway"]. That name is the DEFAULT
+    #    bridge's gateway (docker0), not otomo-net's, so the forward must listen there,
+    #    which every container on the default bridge can then reach.
+    #    upstream: http://host.docker.internal:18091
+    #
+    # Plain http is accepted to loopback, localhost and host.docker.internal only; any other
+    # host, and any https upstream, needs allow_non_loopback: true. The relay carries staff
+    # tokens, so only allow it over a link you control.
+
+    timeout: 30s # a whole non-streaming call; 1s to 10m. The log tail is not cut by it.
+    max_response_bytes: 16777216 # cap on a non-streaming answer; 16 MiB if omitted.

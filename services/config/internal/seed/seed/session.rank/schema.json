@@ -1,0 +1,171 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Rank policy",
+  "description": "How a player's battle points move and what they buy. The closed set of rule types an award may name, where a player starts, the floor and ceiling points are held between, the named outcomes a server may report, and the tier ladder points are read against. Every key but rule_types and tiers is optional; a document without them behaves as before (start at 0, floor at 0, no ceiling, no outcomes). A rule type the document does not name is refused rather than given a row of its own. The seeded draft is illustrative example data: round numbers and placeholder tier names.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "rule_types",
+    "tiers"
+  ],
+  "properties": {
+    "rule_types": {
+      "type": "array",
+      "title": "Rule types",
+      "description": "The battle rule types a player has points in. An award or a read naming any other is refused.",
+      "minItems": 1,
+      "maxItems": 16,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,31}$"
+      }
+    },
+    "start_points": {
+      "type": "integer",
+      "title": "Start points",
+      "minimum": 0,
+      "maximum": 1000000000,
+      "default": 0,
+      "description": "The points a player holds in a rule type before any award, and what every read shows for a player with no row yet. Must be between floor and ceiling. Defaults to 0."
+    },
+    "floor": {
+      "type": "integer",
+      "title": "Floor",
+      "minimum": 0,
+      "maximum": 1000000000,
+      "default": 0,
+      "description": "The lowest total an award can leave a player on: results are raised to it. Must not be above start_points, and the first tier's min_points must not be above it. Defaults to 0."
+    },
+    "ceiling": {
+      "type": "integer",
+      "title": "Ceiling",
+      "minimum": 0,
+      "maximum": 1000000000,
+      "description": "The highest total an award can leave a player on: results are lowered to it. Must not be below start_points. Leave out for no ceiling (the default)."
+    },
+    "outcomes": {
+      "type": "object",
+      "title": "Outcomes",
+      "maxProperties": 32,
+      "description": "Named point changes a game server can report instead of computing a delta: POST an award with an outcome name and the delta is looked up here. Names are lower-case slugs; each value is a whole number of points, negative for a loss. Leave empty or out if the server sends its own delta.",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9_]{0,31}$"
+      },
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": -1000000,
+        "maximum": 1000000
+      }
+    },
+    "outcome_limits": {
+      "type": "object",
+      "title": "Outcome limits",
+      "maxProperties": 32,
+      "description": "Optional. Keyed by an outcome name from outcomes: an award naming that outcome moves a player only while they hold fewer points than the limit, and never takes them past it; a player at or above it is not moved. Use it for a mode that may lift players up to a tier but not beyond, and must not touch anyone already above it.",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9_]{0,31}$"
+      },
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 1000000000
+      }
+    },
+    "rules": {
+      "type": "object",
+      "title": "Per-rule-type overrides",
+      "description": "Optional. Keyed by a rule type from rule_types; an entry may override start_points, floor, ceiling, outcomes and outcome_limits for that rule type only. A key an entry states replaces the top-level key whole; a key it leaves out keeps the top-level value. Each rule type's resulting policy must satisfy the same rules as the top level.",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9_]{0,31}$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "start_points": {
+            "type": "integer",
+            "title": "Start points",
+            "minimum": 0,
+            "maximum": 1000000000,
+            "description": "Replaces the top-level start_points for this rule type. Omit to keep the top-level value."
+          },
+          "floor": {
+            "type": "integer",
+            "title": "Floor",
+            "minimum": 0,
+            "maximum": 1000000000,
+            "description": "Replaces the top-level floor for this rule type. Omit to keep the top-level value."
+          },
+          "ceiling": {
+            "type": "integer",
+            "title": "Ceiling",
+            "minimum": 0,
+            "maximum": 1000000000,
+            "description": "Replaces the top-level ceiling for this rule type. Omit to keep the top-level value (a rule type cannot remove a ceiling the top level sets)."
+          },
+          "outcomes": {
+            "type": "object",
+            "title": "Outcomes",
+            "maxProperties": 32,
+            "description": "Replaces the top-level outcomes for this rule type as a whole: the maps are not merged, so list every outcome the rule type accepts. An empty object means this rule type accepts none.",
+            "propertyNames": {
+              "pattern": "^[a-z][a-z0-9_]{0,31}$"
+            },
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": -1000000,
+              "maximum": 1000000
+            }
+          },
+          "outcome_limits": {
+            "type": "object",
+            "title": "Outcome limits",
+            "maxProperties": 32,
+            "description": "Optional. Keyed by an outcome name from outcomes: an award naming that outcome moves a player only while they hold fewer points than the limit, and never takes them past it; a player at or above it is not moved. Use it for a mode that may lift players up to a tier but not beyond, and must not touch anyone already above it.",
+            "propertyNames": {
+              "pattern": "^[a-z][a-z0-9_]{0,31}$"
+            },
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000000
+            }
+          }
+        }
+      }
+    },
+    "tiers": {
+      "type": "array",
+      "title": "Tiers",
+      "description": "The ladder, lowest first. The first tier's min_points must not be above the floor (it is 0 unless you raise the floor), so every reachable total has a tier; each tier begins above the one before it.",
+      "minItems": 1,
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "min_points"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key",
+            "pattern": "^[a-z][a-z0-9_]{0,31}$"
+          },
+          "min_points": {
+            "type": "integer",
+            "title": "Starts at (points)",
+            "minimum": 0
+          },
+          "floor": {
+            "type": "boolean",
+            "title": "Protected",
+            "description": "Optional. A player who holds points in this tier or above it is never taken below its min_points by an award, so whatever reaching it unlocks stays unlocked. Default false."
+          }
+        }
+      }
+    }
+  }
+}

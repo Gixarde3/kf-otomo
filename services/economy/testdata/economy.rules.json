@@ -1,0 +1,1241 @@
+{
+  "currencies": [
+    "coin"
+  ],
+  "items": [
+    {
+      "id": "resource.water_essence",
+      "stackable": true,
+      "max_stack": 999
+    },
+    {
+      "id": "resource.nature_essence",
+      "stackable": true,
+      "max_stack": 999
+    },
+    {
+      "id": "resource.fire_essence",
+      "stackable": true,
+      "max_stack": 999
+    },
+    {
+      "id": "spell.fireball",
+      "stackable": false
+    },
+    {
+      "id": "spell.water_slicer",
+      "stackable": false
+    },
+    {
+      "id": "spell.seeds_of_sprout",
+      "stackable": false
+    },
+    {
+      "id": "spell.flame_sigil",
+      "stackable": false
+    },
+    {
+      "id": "spell.emberguard",
+      "stackable": false
+    },
+    {
+      "id": "spell.wave_surge",
+      "stackable": false
+    },
+    {
+      "id": "spell.healing_rain",
+      "stackable": false
+    },
+    {
+      "id": "spell.thorn_turret",
+      "stackable": false
+    },
+    {
+      "id": "spell.natures_blessing",
+      "stackable": false
+    }
+  ],
+  "item_attrs": {
+    "level": {
+      "type": "integer",
+      "min": 0,
+      "max": 12
+    },
+    "main_kind": {
+      "type": "integer",
+      "min": 0,
+      "max": 255
+    },
+    "main_val": {
+      "type": "integer",
+      "min": 0,
+      "max": 10000
+    },
+    "s1_kind": {
+      "type": "integer",
+      "min": 0,
+      "max": 255
+    },
+    "s1_val": {
+      "type": "integer",
+      "min": 0,
+      "max": 10000
+    },
+    "s2_kind": {
+      "type": "integer",
+      "min": 0,
+      "max": 255
+    },
+    "s2_val": {
+      "type": "integer",
+      "min": 0,
+      "max": 10000
+    },
+    "s3_kind": {
+      "type": "integer",
+      "min": 0,
+      "max": 255
+    },
+    "s3_val": {
+      "type": "integer",
+      "min": 0,
+      "max": 10000
+    },
+    "s4_kind": {
+      "type": "integer",
+      "min": 0,
+      "max": 255
+    },
+    "s4_val": {
+      "type": "integer",
+      "min": 0,
+      "max": 10000
+    }
+  },
+  "classes": {
+    "starter.kit": [
+      {
+        "item": "spell.fireball",
+        "amount": 1
+      },
+      {
+        "item": "spell.water_slicer",
+        "amount": 1
+      },
+      {
+        "item": "spell.seeds_of_sprout",
+        "amount": 1
+      },
+      {
+        "item": "resource.water_essence",
+        "amount": 10
+      },
+      {
+        "item": "resource.nature_essence",
+        "amount": 10
+      },
+      {
+        "item": "resource.fire_essence",
+        "amount": 10
+      }
+    ],
+    "loot.resource.water_essence": [
+      {
+        "item": "resource.water_essence",
+        "amount": 1
+      }
+    ],
+    "loot.resource.nature_essence": [
+      {
+        "item": "resource.nature_essence",
+        "amount": 1
+      }
+    ],
+    "loot.resource.fire_essence": [
+      {
+        "item": "resource.fire_essence",
+        "amount": 1
+      }
+    ],
+    "dev.essences": [
+      {
+        "item": "resource.water_essence",
+        "amount": 100
+      },
+      {
+        "item": "resource.nature_essence",
+        "amount": 100
+      },
+      {
+        "item": "resource.fire_essence",
+        "amount": 100
+      }
+    ]
+  },
+  "instances": {
+    "max_per_item": 8,
+    "fields": {
+      "level": "level",
+      "primary": {
+        "kind": "main_kind",
+        "value": "main_val"
+      },
+      "secondary": [
+        {
+          "kind": "s1_kind",
+          "value": "s1_val"
+        },
+        {
+          "kind": "s2_kind",
+          "value": "s2_val"
+        },
+        {
+          "kind": "s3_kind",
+          "value": "s3_val"
+        },
+        {
+          "kind": "s4_kind",
+          "value": "s4_val"
+        }
+      ]
+    },
+    "tiers": [
+      70,
+      80,
+      90,
+      100
+    ],
+    "kinds": {
+      "1": {
+        "group": "power",
+        "primary_start": [
+          30,
+          60
+        ],
+        "primary_step": 8,
+        "max": 160
+      },
+      "2": {
+        "group": "growth",
+        "primary_start": [
+          60,
+          100
+        ],
+        "primary_step": 12,
+        "max": 250
+      },
+      "3": {
+        "group": "growth",
+        "primary_start": [
+          40,
+          80
+        ],
+        "primary_step": 8,
+        "start": [
+          20,
+          40
+        ],
+        "step": 12,
+        "max": 180
+      },
+      "4": {
+        "group": "growth",
+        "primary_start": [
+          30,
+          60
+        ],
+        "primary_step": 6,
+        "start": [
+          15,
+          30
+        ],
+        "step": 10,
+        "max": 140
+      },
+      "5": {
+        "group": "flow",
+        "primary_start": [
+          20,
+          40
+        ],
+        "primary_step": 5,
+        "start": [
+          10,
+          20
+        ],
+        "step": 8,
+        "max": 100
+      },
+      "6": {
+        "group": "flow",
+        "start": [
+          20,
+          40
+        ],
+        "step": 15,
+        "max": 200
+      },
+      "7": {
+        "group": "flow",
+        "primary_start": [
+          40,
+          80
+        ],
+        "primary_step": 8,
+        "start": [
+          20,
+          40
+        ],
+        "step": 12,
+        "max": 180
+      },
+      "8": {
+        "group": "flow",
+        "start": [
+          20,
+          40
+        ],
+        "step": 15,
+        "max": 200
+      },
+      "9": {
+        "group": "power",
+        "primary_start": [
+          40,
+          80
+        ],
+        "primary_step": 10,
+        "start": [
+          20,
+          40
+        ],
+        "step": 15,
+        "max": 200
+      },
+      "20": {
+        "group": "player_power",
+        "start": [
+          5,
+          10
+        ],
+        "step": 5,
+        "max": 50
+      },
+      "21": {
+        "group": "player_growth",
+        "start": [
+          8,
+          15
+        ],
+        "step": 6,
+        "max": 60
+      },
+      "22": {
+        "group": "player_flow",
+        "start": [
+          5,
+          10
+        ],
+        "step": 5,
+        "max": 50
+      },
+      "30": {
+        "group": "power",
+        "start": [
+          20,
+          40
+        ],
+        "step": 15,
+        "max": 150
+      },
+      "31": {
+        "group": "power",
+        "start": [
+          20,
+          40
+        ],
+        "step": 15,
+        "max": 150
+      },
+      "32": {
+        "group": "power",
+        "start": [
+          20,
+          40
+        ],
+        "step": 15,
+        "max": 150
+      },
+      "40": {
+        "group": "power",
+        "start": [
+          20,
+          40
+        ],
+        "step": 12,
+        "max": 120
+      },
+      "41": {
+        "group": "power",
+        "start": [
+          20,
+          40
+        ],
+        "step": 12,
+        "max": 120
+      },
+      "42": {
+        "group": "power",
+        "start": [
+          20,
+          40
+        ],
+        "step": 12,
+        "max": 120
+      },
+      "43": {
+        "group": "power",
+        "start": [
+          20,
+          40
+        ],
+        "step": 12,
+        "max": 120
+      },
+      "51": {
+        "group": "power",
+        "start": [
+          30,
+          60
+        ],
+        "step": 25,
+        "max": 250
+      },
+      "52": {
+        "group": "power",
+        "start": [
+          30,
+          60
+        ],
+        "step": 25,
+        "max": 250
+      },
+      "54": {
+        "group": "power",
+        "start": [
+          30,
+          60
+        ],
+        "step": 25,
+        "max": 250
+      }
+    },
+    "materials": {
+      "resource.fire_essence": {
+        "amount": 1,
+        "affinity": [
+          {
+            "group": "power",
+            "weight": 100
+          },
+          {
+            "group": "player_power",
+            "weight": 100
+          }
+        ]
+      },
+      "resource.water_essence": {
+        "amount": 1,
+        "affinity": [
+          {
+            "group": "flow",
+            "weight": 100
+          },
+          {
+            "group": "player_flow",
+            "weight": 100
+          }
+        ]
+      },
+      "resource.nature_essence": {
+        "amount": 1,
+        "affinity": [
+          {
+            "group": "growth",
+            "weight": 100
+          },
+          {
+            "group": "player_growth",
+            "weight": 100
+          }
+        ]
+      }
+    },
+    "upgrade": {
+      "max_level": 12,
+      "cost": {
+        "base": 2,
+        "step": 1
+      },
+      "base_weight": 100,
+      "affinity_gain": 3,
+      "unlock_every": 4
+    },
+    "items": {
+      "spell.fireball": {
+        "primary": [
+          {
+            "kind": 1,
+            "weight": 70
+          },
+          {
+            "kind": 5,
+            "weight": 30
+          }
+        ],
+        "secondary": [
+          {
+            "kind": 20,
+            "weight": 6
+          },
+          {
+            "kind": 21,
+            "weight": 10
+          },
+          {
+            "kind": 22,
+            "weight": 10
+          },
+          {
+            "kind": 5,
+            "weight": 10
+          },
+          {
+            "kind": 8,
+            "weight": 10
+          },
+          {
+            "kind": 30,
+            "weight": 10
+          },
+          {
+            "kind": 31,
+            "weight": 10
+          },
+          {
+            "kind": 32,
+            "weight": 0
+          },
+          {
+            "kind": 40,
+            "weight": 10
+          },
+          {
+            "kind": 41,
+            "weight": 10
+          },
+          {
+            "kind": 42,
+            "weight": 0
+          },
+          {
+            "kind": 43,
+            "weight": 0
+          },
+          {
+            "kind": 51,
+            "weight": 10
+          },
+          {
+            "kind": 52,
+            "weight": 10
+          }
+        ],
+        "secondary_count": [
+          {
+            "count": 2,
+            "weight": 70
+          },
+          {
+            "count": 3,
+            "weight": 30
+          }
+        ],
+        "scale": {
+          "power": 700,
+          "flow": 600
+        },
+        "dismantle": [
+          {
+            "item": "resource.fire_essence",
+            "amount": 1
+          }
+        ]
+      },
+      "spell.water_slicer": {
+        "primary": [
+          {
+            "kind": 1,
+            "weight": 70
+          },
+          {
+            "kind": 5,
+            "weight": 30
+          }
+        ],
+        "secondary": [
+          {
+            "kind": 20,
+            "weight": 6
+          },
+          {
+            "kind": 21,
+            "weight": 10
+          },
+          {
+            "kind": 22,
+            "weight": 10
+          },
+          {
+            "kind": 5,
+            "weight": 10
+          },
+          {
+            "kind": 8,
+            "weight": 10
+          },
+          {
+            "kind": 30,
+            "weight": 10
+          },
+          {
+            "kind": 31,
+            "weight": 10
+          },
+          {
+            "kind": 32,
+            "weight": 0
+          },
+          {
+            "kind": 40,
+            "weight": 10
+          },
+          {
+            "kind": 41,
+            "weight": 10
+          },
+          {
+            "kind": 42,
+            "weight": 0
+          },
+          {
+            "kind": 43,
+            "weight": 0
+          },
+          {
+            "kind": 51,
+            "weight": 10
+          },
+          {
+            "kind": 54,
+            "weight": 10
+          }
+        ],
+        "secondary_count": [
+          {
+            "count": 2,
+            "weight": 70
+          },
+          {
+            "count": 3,
+            "weight": 30
+          }
+        ],
+        "scale": {
+          "power": 1000,
+          "flow": 600
+        },
+        "dismantle": [
+          {
+            "item": "resource.water_essence",
+            "amount": 1
+          }
+        ]
+      },
+      "spell.seeds_of_sprout": {
+        "primary": [
+          {
+            "kind": 1,
+            "weight": 60
+          },
+          {
+            "kind": 7,
+            "weight": 40
+          }
+        ],
+        "secondary": [
+          {
+            "kind": 20,
+            "weight": 6
+          },
+          {
+            "kind": 21,
+            "weight": 10
+          },
+          {
+            "kind": 22,
+            "weight": 10
+          },
+          {
+            "kind": 5,
+            "weight": 10
+          },
+          {
+            "kind": 7,
+            "weight": 10
+          },
+          {
+            "kind": 8,
+            "weight": 10
+          },
+          {
+            "kind": 30,
+            "weight": 10
+          },
+          {
+            "kind": 31,
+            "weight": 10
+          },
+          {
+            "kind": 32,
+            "weight": 0
+          },
+          {
+            "kind": 40,
+            "weight": 10
+          },
+          {
+            "kind": 41,
+            "weight": 10
+          },
+          {
+            "kind": 42,
+            "weight": 0
+          },
+          {
+            "kind": 43,
+            "weight": 0
+          },
+          {
+            "kind": 52,
+            "weight": 10
+          }
+        ],
+        "secondary_count": [
+          {
+            "count": 2,
+            "weight": 70
+          },
+          {
+            "count": 3,
+            "weight": 30
+          }
+        ],
+        "scale": {
+          "power": 950,
+          "flow": 600
+        },
+        "dismantle": [
+          {
+            "item": "resource.nature_essence",
+            "amount": 1
+          }
+        ]
+      },
+      "spell.flame_sigil": {
+        "primary": [
+          {
+            "kind": 1,
+            "weight": 50
+          },
+          {
+            "kind": 3,
+            "weight": 25
+          },
+          {
+            "kind": 4,
+            "weight": 25
+          }
+        ],
+        "secondary": [
+          {
+            "kind": 20,
+            "weight": 6
+          },
+          {
+            "kind": 21,
+            "weight": 10
+          },
+          {
+            "kind": 22,
+            "weight": 10
+          },
+          {
+            "kind": 5,
+            "weight": 10
+          },
+          {
+            "kind": 3,
+            "weight": 10
+          },
+          {
+            "kind": 4,
+            "weight": 10
+          },
+          {
+            "kind": 6,
+            "weight": 10
+          },
+          {
+            "kind": 7,
+            "weight": 10
+          },
+          {
+            "kind": 30,
+            "weight": 10
+          },
+          {
+            "kind": 31,
+            "weight": 10
+          },
+          {
+            "kind": 32,
+            "weight": 0
+          },
+          {
+            "kind": 40,
+            "weight": 10
+          },
+          {
+            "kind": 41,
+            "weight": 10
+          },
+          {
+            "kind": 42,
+            "weight": 0
+          },
+          {
+            "kind": 43,
+            "weight": 0
+          },
+          {
+            "kind": 52,
+            "weight": 10
+          },
+          {
+            "kind": 54,
+            "weight": 10
+          }
+        ],
+        "secondary_count": [
+          {
+            "count": 2,
+            "weight": 70
+          },
+          {
+            "count": 3,
+            "weight": 30
+          }
+        ],
+        "scale": {
+          "power": 1100,
+          "flow": 1000
+        },
+        "dismantle": [
+          {
+            "item": "resource.fire_essence",
+            "amount": 1
+          }
+        ]
+      },
+      "spell.emberguard": {
+        "primary": [
+          {
+            "kind": 3,
+            "weight": 60
+          },
+          {
+            "kind": 5,
+            "weight": 40
+          }
+        ],
+        "secondary": [
+          {
+            "kind": 20,
+            "weight": 6
+          },
+          {
+            "kind": 21,
+            "weight": 10
+          },
+          {
+            "kind": 22,
+            "weight": 10
+          },
+          {
+            "kind": 5,
+            "weight": 10
+          },
+          {
+            "kind": 3,
+            "weight": 10
+          },
+          {
+            "kind": 6,
+            "weight": 10
+          }
+        ],
+        "secondary_count": [
+          {
+            "count": 2,
+            "weight": 70
+          },
+          {
+            "count": 3,
+            "weight": 30
+          }
+        ],
+        "scale": {
+          "power": 1000,
+          "flow": 1000
+        },
+        "dismantle": [
+          {
+            "item": "resource.fire_essence",
+            "amount": 1
+          }
+        ]
+      },
+      "spell.wave_surge": {
+        "primary": [
+          {
+            "kind": 1,
+            "weight": 50
+          },
+          {
+            "kind": 9,
+            "weight": 25
+          },
+          {
+            "kind": 7,
+            "weight": 25
+          }
+        ],
+        "secondary": [
+          {
+            "kind": 20,
+            "weight": 6
+          },
+          {
+            "kind": 21,
+            "weight": 10
+          },
+          {
+            "kind": 22,
+            "weight": 10
+          },
+          {
+            "kind": 5,
+            "weight": 10
+          },
+          {
+            "kind": 6,
+            "weight": 10
+          },
+          {
+            "kind": 7,
+            "weight": 10
+          },
+          {
+            "kind": 9,
+            "weight": 10
+          },
+          {
+            "kind": 30,
+            "weight": 10
+          },
+          {
+            "kind": 31,
+            "weight": 10
+          },
+          {
+            "kind": 32,
+            "weight": 0
+          },
+          {
+            "kind": 40,
+            "weight": 10
+          },
+          {
+            "kind": 41,
+            "weight": 10
+          },
+          {
+            "kind": 42,
+            "weight": 0
+          },
+          {
+            "kind": 43,
+            "weight": 0
+          },
+          {
+            "kind": 51,
+            "weight": 10
+          },
+          {
+            "kind": 54,
+            "weight": 10
+          }
+        ],
+        "secondary_count": [
+          {
+            "count": 2,
+            "weight": 70
+          },
+          {
+            "count": 3,
+            "weight": 30
+          }
+        ],
+        "scale": {
+          "power": 1300,
+          "flow": 1000
+        },
+        "dismantle": [
+          {
+            "item": "resource.water_essence",
+            "amount": 1
+          }
+        ]
+      },
+      "spell.healing_rain": {
+        "primary": [
+          {
+            "kind": 2,
+            "weight": 50
+          },
+          {
+            "kind": 3,
+            "weight": 25
+          },
+          {
+            "kind": 4,
+            "weight": 25
+          }
+        ],
+        "secondary": [
+          {
+            "kind": 20,
+            "weight": 6
+          },
+          {
+            "kind": 21,
+            "weight": 10
+          },
+          {
+            "kind": 22,
+            "weight": 10
+          },
+          {
+            "kind": 5,
+            "weight": 10
+          },
+          {
+            "kind": 3,
+            "weight": 10
+          },
+          {
+            "kind": 4,
+            "weight": 10
+          },
+          {
+            "kind": 6,
+            "weight": 10
+          }
+        ],
+        "secondary_count": [
+          {
+            "count": 2,
+            "weight": 70
+          },
+          {
+            "count": 3,
+            "weight": 30
+          }
+        ],
+        "scale": {
+          "power": 1000,
+          "flow": 1000
+        },
+        "dismantle": [
+          {
+            "item": "resource.water_essence",
+            "amount": 1
+          }
+        ]
+      },
+      "spell.thorn_turret": {
+        "primary": [
+          {
+            "kind": 1,
+            "weight": 60
+          },
+          {
+            "kind": 3,
+            "weight": 40
+          }
+        ],
+        "secondary": [
+          {
+            "kind": 20,
+            "weight": 6
+          },
+          {
+            "kind": 21,
+            "weight": 10
+          },
+          {
+            "kind": 22,
+            "weight": 10
+          },
+          {
+            "kind": 5,
+            "weight": 10
+          },
+          {
+            "kind": 3,
+            "weight": 10
+          },
+          {
+            "kind": 6,
+            "weight": 10
+          },
+          {
+            "kind": 7,
+            "weight": 10
+          },
+          {
+            "kind": 30,
+            "weight": 10
+          },
+          {
+            "kind": 31,
+            "weight": 10
+          },
+          {
+            "kind": 32,
+            "weight": 0
+          },
+          {
+            "kind": 40,
+            "weight": 10
+          },
+          {
+            "kind": 41,
+            "weight": 10
+          },
+          {
+            "kind": 42,
+            "weight": 0
+          },
+          {
+            "kind": 43,
+            "weight": 0
+          }
+        ],
+        "secondary_count": [
+          {
+            "count": 2,
+            "weight": 70
+          },
+          {
+            "count": 3,
+            "weight": 30
+          }
+        ],
+        "scale": {
+          "power": 1000,
+          "flow": 1000
+        },
+        "dismantle": [
+          {
+            "item": "resource.nature_essence",
+            "amount": 1
+          }
+        ]
+      },
+      "spell.natures_blessing": {
+        "primary": [
+          {
+            "kind": 2,
+            "weight": 50
+          },
+          {
+            "kind": 3,
+            "weight": 30
+          },
+          {
+            "kind": 5,
+            "weight": 20
+          }
+        ],
+        "secondary": [
+          {
+            "kind": 20,
+            "weight": 6
+          },
+          {
+            "kind": 21,
+            "weight": 10
+          },
+          {
+            "kind": 22,
+            "weight": 10
+          },
+          {
+            "kind": 5,
+            "weight": 10
+          },
+          {
+            "kind": 3,
+            "weight": 10
+          },
+          {
+            "kind": 6,
+            "weight": 10
+          }
+        ],
+        "secondary_count": [
+          {
+            "count": 2,
+            "weight": 70
+          },
+          {
+            "count": 3,
+            "weight": 30
+          }
+        ],
+        "scale": {
+          "power": 1000,
+          "flow": 1000
+        },
+        "dismantle": [
+          {
+            "item": "resource.nature_essence",
+            "amount": 1
+          }
+        ]
+      }
+    }
+  }
+}

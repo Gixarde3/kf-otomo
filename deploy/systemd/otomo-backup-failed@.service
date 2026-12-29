@@ -1,0 +1,29 @@
+# Alert unit for a failed unit; instance name %i is the failed unit
+# (otomo-backup.service or otomo-restore-test.service, wired by
+# OnFailure=otomo-backup-failed@%n.service).
+#
+# It runs deploy/scripts/backup-alert.sh, which:
+#   1. writes `otomo-backup FAILED: unit=...` to the journal at crit priority;
+#   2. for otomo-backup.service, marks /var/lib/otomo/textfile/otomo_backup.prom failed
+#      (BackupFailed); restore-test.sh records its own failures, and a killed run shows as
+#      RestoreTestStale;
+#   3. POSTs to OTOMO_BACKUP_ALERT_WEBHOOK when it is set. The URL is passed to
+#      curl on stdin and never logged.
+# /etc/otomo-restore-test.conf (when present), then the same /etc/otomo-backup.conf and
+# /etc/otomo/profile as the backup unit supply the
+# settings, in the same order.
+#
+# Install together with otomo-backup.service (see that file).
+# Find the alert in the journal:  journalctl -t otomo-backup -p crit
+
+[Unit]
+Description=otomo: alert that %i failed
+
+[Service]
+Type=oneshot
+User=otomo
+EnvironmentFile=-/etc/otomo-restore-test.conf
+EnvironmentFile=-/etc/otomo-backup.conf
+EnvironmentFile=-/etc/otomo/profile
+ExecStart=/home/otomo/otomo/deploy/scripts/backup-alert.sh %i
+TimeoutStartSec=1min

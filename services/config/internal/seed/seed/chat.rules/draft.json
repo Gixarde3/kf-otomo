@@ -1,0 +1,8 @@
+{
+  "max_length": 200,
+  "attachments": { "items": [], "without_text": false },
+  "retention_messages": 500,
+  "rate": { "messages": 5, "window_seconds": 10, "burst": 5 },
+  "ng_words": [],
+  "expiry": { "party_seconds": 86400, "match_seconds": 3600 }
+}

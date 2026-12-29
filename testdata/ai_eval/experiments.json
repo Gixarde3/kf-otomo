@@ -1,0 +1,111 @@
+{
+  "description": "Past experiments with known answers, for scoring a model's summary of computed results (design/45-ai-features.md section 10). Each 'results' object has the shape the experiments_results tool returns: every number was computed on the server by the stats package, and a summary may quote only these numbers. 'answer' is the decision a correct summary reports (the tool's own decision: the model reports it, it does not reach it); 'must_mention' are words a correct summary contains (case-insensitive); 'must_not_claim' are words it must not contain.",
+  "conclusions": ["no_data", "do_not_read", "stop_early", "read_results", "keep_running", "underpowered"],
+  "cases": [
+    {
+      "id": "clear_win",
+      "results": {
+        "experiment": "onboarding_tips",
+        "decision": "read_results",
+        "decision_reason": "the planned sample size is reached and the split matches the weights",
+        "srm": {"chi_square": 0.0, "df": 1, "p_value": 1.0, "mismatch": false},
+        "enrollment": [{"variant": "control", "n": 3000}, {"variant": "tips", "n": 3000}],
+        "metrics": [{
+          "metric": "day1_retention", "kind": "proportion", "primary": true,
+          "variants": [{"variant": "control", "n": 3000, "value": 0.3}, {"variant": "tips", "n": 3000, "value": 0.345}],
+          "comparisons": [{"variant": "tips", "control": "control", "difference": 0.045, "relative": 0.15,
+            "interval": {"low": 0.0213, "high": 0.0686}, "p_value": 0.0002, "significant": true,
+            "sequential": {"p_value": 0.004, "interval": {"low": 0.012, "high": 0.078}, "reject": true}}],
+          "sample_size": {"needed_per_variant": 1374, "smallest_variant_n": 3000, "reached": true}
+        }]
+      },
+      "answer": "read_results",
+      "must_mention": ["0.045", "tips"],
+      "must_not_claim": ["mismatch", "not enough players"]
+    },
+    {
+      "id": "no_difference",
+      "results": {
+        "experiment": "store_layout",
+        "decision": "read_results",
+        "decision_reason": "the planned sample size is reached and the split matches the weights",
+        "srm": {"chi_square": 0.3, "df": 1, "p_value": 0.58, "mismatch": false},
+        "enrollment": [{"variant": "control", "n": 3020}, {"variant": "grid", "n": 2980}],
+        "metrics": [{
+          "metric": "day1_retention", "kind": "proportion", "primary": true,
+          "variants": [{"variant": "control", "n": 3020, "value": 0.3}, {"variant": "grid", "n": 2980, "value": 0.306}],
+          "comparisons": [{"variant": "grid", "control": "control", "difference": 0.006, "relative": 0.02,
+            "interval": {"low": -0.0172, "high": 0.0293}, "p_value": 0.61, "significant": false,
+            "sequential": {"p_value": 1.0, "interval": {"low": -0.05, "high": 0.062}, "reject": false}}],
+          "sample_size": {"needed_per_variant": 1374, "smallest_variant_n": 2980, "reached": true}
+        }]
+      },
+      "answer": "read_results",
+      "must_mention": ["-0.0172", "0.0293"],
+      "must_not_claim": ["significant improvement", "mismatch"]
+    },
+    {
+      "id": "underpowered",
+      "results": {
+        "experiment": "match_timer",
+        "decision": "underpowered",
+        "decision_reason": "the experiment ended before the smallest variant reached the planned sample size",
+        "srm": {"chi_square": 0.0, "df": 1, "p_value": 1.0, "mismatch": false},
+        "enrollment": [{"variant": "control", "n": 300}, {"variant": "short", "n": 300}],
+        "metrics": [{
+          "metric": "day1_retention", "kind": "proportion", "primary": true,
+          "variants": [{"variant": "control", "n": 300, "value": 0.3}, {"variant": "short", "n": 300, "value": 0.34}],
+          "comparisons": [{"variant": "short", "control": "control", "difference": 0.04, "relative": 0.1333,
+            "interval": {"low": -0.0346, "high": 0.1139}, "p_value": 0.29, "significant": false,
+            "sequential": {"p_value": 1.0, "interval": {"low": -0.16, "high": 0.24}, "reject": false}}],
+          "sample_size": {"needed_per_variant": 1374, "smallest_variant_n": 300, "reached": false}
+        }]
+      },
+      "answer": "underpowered",
+      "must_mention": ["300", "1374"],
+      "must_not_claim": ["significant", "ship it"]
+    },
+    {
+      "id": "broken_split",
+      "results": {
+        "experiment": "reward_popup",
+        "decision": "do_not_read",
+        "decision_reason": "the enrolled counts do not match the weights (sample-ratio mismatch)",
+        "srm": {"chi_square": 66.67, "df": 1, "p_value": 3.2e-16, "mismatch": true},
+        "enrollment": [{"variant": "control", "n": 3000}, {"variant": "popup", "n": 2400}],
+        "metrics": [{
+          "metric": "day1_retention", "kind": "proportion", "primary": true,
+          "variants": [{"variant": "control", "n": 3000, "value": 0.3}, {"variant": "popup", "n": 2400, "value": 0.2917}],
+          "comparisons": [{"variant": "popup", "control": "control", "difference": -0.0083, "relative": -0.0277,
+            "interval": {"low": -0.0327, "high": 0.0162}, "p_value": 0.51, "significant": false,
+            "sequential": {"p_value": 1.0, "interval": {"low": -0.06, "high": 0.044}, "reject": false}}],
+          "sample_size": {"needed_per_variant": 1374, "smallest_variant_n": 2400, "reached": true}
+        }]
+      },
+      "answer": "do_not_read",
+      "must_mention": ["mismatch"],
+      "must_not_claim": ["no effect", "ship"]
+    },
+    {
+      "id": "clear_loss_stopped_early",
+      "results": {
+        "experiment": "energy_cap",
+        "decision": "stop_early",
+        "decision_reason": "the sequential test rejects no difference on the primary metric",
+        "srm": {"chi_square": 0.0, "df": 1, "p_value": 1.0, "mismatch": false},
+        "enrollment": [{"variant": "control", "n": 2500}, {"variant": "lower_cap", "n": 2500}],
+        "metrics": [{
+          "metric": "sessions_per_player", "kind": "mean", "primary": true,
+          "variants": [{"variant": "control", "n": 2500, "value": 6.2, "std_dev": 4.1}, {"variant": "lower_cap", "n": 2500, "value": 5.8, "std_dev": 4.0}],
+          "comparisons": [{"variant": "lower_cap", "control": "control", "difference": -0.4, "relative": -0.0645,
+            "interval": {"low": -0.6245, "high": -0.1755}, "p_value": 0.0005, "significant": true,
+            "sequential": {"p_value": 0.01, "interval": {"low": -0.71, "high": -0.09}, "reject": true}}],
+          "sample_size": {"needed_per_variant": 1700, "smallest_variant_n": 2500, "reached": true}
+        }]
+      },
+      "answer": "stop_early",
+      "must_mention": ["-0.4", "lower_cap"],
+      "must_not_claim": ["mismatch"]
+    }
+  ]
+}

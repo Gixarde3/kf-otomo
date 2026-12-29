@@ -1,0 +1,23 @@
+{
+  "sampled": 8,
+  "tag_prefixes": [
+    { "value": "mode:", "count": 5 },
+    { "value": "region:", "count": 3 }
+  ],
+  "tags": [
+    { "value": "featured", "count": 4 },
+    { "value": "mode:a", "count": 3 },
+    { "value": "mode:b", "count": 2 },
+    { "value": "region:east", "count": 2 },
+    { "value": "highlight", "count": 1 },
+    { "value": "region:west", "count": 1 }
+  ],
+  "meta_keys": [
+    { "value": "players", "count": 7, "types": ["number"] },
+    { "value": "score", "count": 6, "types": ["number", "string"] },
+    { "value": "mode", "count": 6, "types": ["string"] },
+    { "value": "ranked", "count": 4, "types": ["boolean"] },
+    { "value": "note", "count": 1, "types": ["string"] },
+    { "value": "stats", "count": 1, "types": ["object"] }
+  ]
+}

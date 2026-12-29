@@ -1,0 +1,43 @@
+# The regional asset cache (deploy/region/compose.yaml, profile `cache`; design/40 §4).
+#
+# A pull-through cache of the control plane's content blobs. A blob's name is its SHA-256, so a cached
+# copy can never be stale and nothing is ever purged; least-recently-used copies are evicted when the
+# cache reaches REGION_CACHE_MAX_SIZE. Only GET and HEAD of /patch/v1/blob/<64 hex> are cached. Every
+# other path is answered 404 here: manifests, the launcher document and anything that needs a token are
+# the control plane's to answer, not a cache's.
+#
+# The two ${...} values are filled from the container's environment by the nginx image's template step.
+
+proxy_cache_path /var/cache/otomo levels=2:2 keys_zone=blobs:10m max_size=${REGION_CACHE_MAX_SIZE} inactive=30d use_temp_path=off;
+
+server {
+    listen 8080;
+    server_tokens off;
+
+    location ~ "^/patch/v1/blob/[0-9a-f]{64}$" {
+        limit_except GET { deny all; }
+        proxy_pass ${REGION_CONTROL_PUBLIC_URL};
+        proxy_ssl_server_name on;
+        proxy_set_header Host $proxy_host;
+        # A blob is immutable, so a cached copy is good for as long as it is kept. A redirect to the
+        # control plane's CDN is followed by the client, not cached here.
+        proxy_cache blobs;
+        proxy_cache_key $uri;
+        proxy_cache_valid 200 30d;
+        proxy_cache_lock on;
+        proxy_cache_use_stale error timeout updating;
+        # Nothing about the player is forwarded: no cookie, no token. A blob needs neither.
+        proxy_set_header Cookie "";
+        proxy_set_header Authorization "";
+        add_header X-Cache-Status $upstream_cache_status always;
+    }
+
+    location = /healthz {
+        access_log off;
+        return 200 "ok\n";
+    }
+
+    location / {
+        return 404;
+    }
+}

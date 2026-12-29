@@ -1,0 +1,4 @@
+{
+  "audience": "server",
+  "description": "Opt-in rules that make Patch compute a recording list for you: a lookback window, filters on tags and on the recording's metadata, an optional numeric ranking and a size, recomputed on a schedule and served at GET /patch/v1/recordings?list=<name>. Seeded empty, so nothing is computed until an operator adds an enabled rule. A rule name may not also be a list in patch.curated."
+}

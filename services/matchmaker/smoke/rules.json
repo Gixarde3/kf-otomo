@@ -1,0 +1,11 @@
+{
+  "default_pool": "duo",
+  "pools": {
+    "duo": {
+      "match_size": 2,
+      "party_max_size": 1,
+      "transport": "otomo-udp",
+      "queue": {"expand_after_seconds": 0, "max_wait_seconds": 600, "expand_to": []}
+    }
+  }
+}

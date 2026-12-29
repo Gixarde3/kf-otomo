@@ -1,0 +1,26 @@
+# Routes the alert rules in alerts.yml to a Discord channel. Used when
+# deploy/secrets/alertmanager/discord_webhook exists and is not empty;
+# otherwise the container starts with alertmanager.null.yml instead (see the
+# alertmanager service in compose.yaml and docs/guide/alerts.md).
+#
+# Grouping is by alert name and service, so a service going down is one message
+# however many of its targets fire. A critical alert is repeated hourly while it
+# stays firing, a warning every four hours.
+route:
+  receiver: discord
+  group_by: [alertname, service]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    - matchers: [severity="critical"]
+      receiver: discord
+      repeat_interval: 1h
+
+receivers:
+  - name: discord
+    discord_configs:
+      - webhook_url_file: /run/secrets/alertmanager/discord_webhook
+        send_resolved: true
+        # Two stacks (production, staging) can post to one channel: lead with which one.
+        title: '{{ if .CommonLabels.environment }}[{{ .CommonLabels.environment }}] {{ end }}{{ template "discord.default.title" . }}'

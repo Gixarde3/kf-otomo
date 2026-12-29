@@ -1,0 +1,4 @@
+{
+  "audience": "server",
+  "description": "The chat service's policy: the longest message, the item ids a message may carry as an attachment and whether an attachment may be sent without text, how much history a channel keeps, the per-player rate limit, the words this instance refuses, and how long a party or match channel outlives its last message."
+}

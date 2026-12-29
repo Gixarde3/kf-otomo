@@ -1,0 +1,327 @@
+/* Design tokens for the admin UI.
+ *
+ * The single source of colour. Every role the app paints with is a `--ds-*`
+ * custom property defined here, as a light value on `:root` and a dark value on
+ * `:root[data-theme='dark']`. `src/theme/theme.ts` decides which applies: the
+ * stored choice, else the OS preference, and it sets both `data-theme` and
+ * Ionic's `ion-palette-dark` class. Components must not name a colour
+ * themselves; they consume these roles. The Ionic mapping sits at the bottom of
+ * each block so every Ionic component follows the same palette.
+ *
+ * The palette is sampled from the otomo logo: cobalt #025BDB through sky
+ * #3AAAFF, with navy #1F3A5F for text. The gradient is an accent (the primary
+ * button, the active-nav indicator), never a surface.
+ *
+ * Contrast, measured (WCAG relative luminance):
+ *   light  text 10.7:1 on bg, 11.5:1 on surface; muted 5.7:1 on bg, 6.2:1 on
+ *          surface, 5.4:1 on the sunken surface
+ *   dark   text 16.0:1 on bg, 14.9:1 on surface; muted 8.5:1 on bg, 7.9:1 on
+ *          surface, 8.2:1 on the sunken surface
+ * Every status foreground is at least 5.2:1 on its soft background in light
+ * and 6.5:1 in dark.
+ */
+
+:root {
+  /* Type. Nunito for headings and the brand's rounded voice, Inter for dense
+   * data, both served locally from @fontsource-variable (see base.css). */
+  --ds-font-heading: 'Nunito Variable', 'Nunito', ui-rounded, system-ui, sans-serif;
+  --ds-font-body: 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --ds-font-mono:
+    ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+
+  /* Spacing scale, 4px grid */
+  --ds-space-1: 4px;
+  --ds-space-2: 8px;
+  --ds-space-3: 12px;
+  --ds-space-4: 16px;
+  --ds-space-5: 24px;
+  --ds-space-6: 32px;
+  --ds-space-7: 48px;
+  --ds-space-8: 64px;
+
+  /* Type scale */
+  --ds-font-size-xs: 0.75rem;
+  --ds-font-size-sm: 0.8125rem;
+  --ds-font-size-md: 0.9375rem;
+  --ds-font-size-lg: 1.125rem;
+  --ds-font-size-xl: 1.375rem;
+  --ds-font-size-2xl: 1.75rem;
+  --ds-font-size-display: 2.5rem;
+
+  --ds-line-height-tight: 1.25;
+  --ds-line-height-normal: 1.5;
+  --ds-line-height-relaxed: 1.7;
+
+  /* Soft radii */
+  --ds-radius-sm: 8px;
+  --ds-radius-md: 12px;
+  --ds-radius-lg: 16px;
+  --ds-radius-pill: 999px;
+
+  /* Controls. One height and one focus ring for everything an operator can type
+   * into or press, so a form field, a select and a button line up and a keyboard
+   * user can always see where they are. The ring is two layers so it reads on
+   * both a light and a dark surface. */
+  --ds-control-height: 2.5rem;
+  --ds-focus-ring: 0 0 0 2px var(--ds-surface), 0 0 0 4px var(--ds-accent);
+
+  /* Dialog widths. A confirmation is narrow, a form is medium, a diff is wide. */
+  --ds-dialog-width-sm: 26rem;
+  --ds-dialog-width-md: 34rem;
+  --ds-dialog-width-lg: 46rem;
+
+  /* Layering. Ionic stacks its own overlays from a high base, so a toast has to
+   * sit above a modal that is open when the toast fires. */
+  --ds-z-toast: 100000;
+
+  --ds-motion-fast: 140ms;
+
+  --ds-sidebar-width: 15.5rem;
+
+  --ion-font-family: var(--ds-font-body);
+  --ion-default-font: var(--ds-font-body);
+  --ion-border-radius: var(--ds-radius-md);
+
+  color-scheme: light;
+
+  /* Surfaces and ink */
+  --ds-bg: #f4f7fb;
+  --ds-surface: #ffffff;
+  --ds-surface-raised: #ffffff;
+  --ds-surface-sunken: #eaf0f8;
+  --ds-border: #dae3ef;
+  --ds-border-strong: #b8c6da;
+  --ds-text: #1f3a5f;
+  --ds-text-muted: #52627d;
+
+  /* Brand. The accent is for text, links and focus; the solid pair is the
+   * primary button's gradient, kept dark enough (or light enough, in the dark
+   * theme) that the button label meets 4.5:1 across its whole length. */
+  --ds-accent: #0a5bd3;
+  --ds-accent-soft: #e4eefd;
+  --ds-accent-contrast: #ffffff;
+  --ds-brand-from: #025bdb;
+  --ds-brand-to: #0a6ceb;
+  --ds-brand-sky: #3aaaff;
+  --ds-gradient-brand: linear-gradient(135deg, var(--ds-brand-from), var(--ds-brand-to));
+  --ds-gradient-indicator: linear-gradient(180deg, var(--ds-brand-from), var(--ds-brand-sky));
+
+  /* Status. Each has a foreground and a soft background so a badge, a dot and
+   * an inline message can share one role. */
+  --ds-ok: #17703f;
+  --ds-ok-soft: #e2f4e9;
+  --ds-warn: #87570a;
+  --ds-warn-soft: #fcf0d2;
+  --ds-danger: #b3261e;
+  --ds-danger-soft: #fce8e6;
+  --ds-danger-contrast: #ffffff;
+  --ds-info: #0a5bd3;
+  --ds-info-soft: #e4eefd;
+  --ds-neutral: #52627d;
+  --ds-neutral-soft: #eaf0f8;
+  /* A staging deployment: a hue none of the status roles use, so the banner
+   * cannot be mistaken for a warning or for LIVE's red. */
+  --ds-staging: #6b3fc0;
+  --ds-staging-soft: #eee8fb;
+
+  --ds-chart-1: #0072b2;
+  --ds-chart-2: #d55e00;
+  --ds-chart-3: #009e73;
+  --ds-chart-4: #cc79a7;
+  --ds-chart-5: #e69f00;
+  --ds-chart-6: #56b4e9;
+
+  --ds-shadow-1: 0 1px 2px rgb(31 58 95 / 6%), 0 1px 3px rgb(31 58 95 / 8%);
+  --ds-shadow-2: 0 8px 24px rgb(31 58 95 / 14%);
+  --ds-scrim: rgb(15 27 46 / 45%);
+  /* A faint sky-blue glow in one corner of the sign-in screens. Never on text. */
+  --ds-wash: radial-gradient(60rem 42rem at 100% 0%, rgb(58 170 255 / 10%), transparent 70%);
+
+  --ion-background-color: var(--ds-bg);
+  --ion-background-color-rgb: 244, 247, 251;
+  --ion-text-color: var(--ds-text);
+  --ion-text-color-rgb: 31, 58, 95;
+  --ion-item-background: transparent;
+  --ion-card-background: var(--ds-surface);
+  --ion-toolbar-background: var(--ds-bg);
+  --ion-toolbar-color: var(--ds-text);
+  --ion-border-color: var(--ds-border);
+  --ion-placeholder-color: var(--ds-text-muted);
+
+  --ion-color-primary: #025bdb;
+  --ion-color-primary-rgb: 2, 91, 219;
+  --ion-color-primary-contrast: #ffffff;
+  --ion-color-primary-contrast-rgb: 255, 255, 255;
+  --ion-color-primary-shade: #0252c5;
+  --ion-color-primary-tint: #1b6bdf;
+  --ion-color-success: #17703f;
+  --ion-color-success-rgb: 23, 112, 63;
+  --ion-color-success-contrast: #ffffff;
+  --ion-color-success-contrast-rgb: 255, 255, 255;
+  --ion-color-success-shade: #156539;
+  --ion-color-success-tint: #2e7e52;
+  --ion-color-warning: #87570a;
+  --ion-color-warning-rgb: 135, 87, 10;
+  --ion-color-warning-contrast: #ffffff;
+  --ion-color-warning-contrast-rgb: 255, 255, 255;
+  --ion-color-warning-shade: #7a4e09;
+  --ion-color-warning-tint: #936823;
+  --ion-color-danger: #b3261e;
+  --ion-color-danger-rgb: 179, 38, 30;
+  --ion-color-danger-contrast: #ffffff;
+  --ion-color-danger-contrast-rgb: 255, 255, 255;
+  --ion-color-danger-shade: #a1221b;
+  --ion-color-danger-tint: #bb3c35;
+  --ion-color-medium: #52627d;
+  --ion-color-medium-rgb: 82, 98, 125;
+  --ion-color-medium-contrast: #ffffff;
+  --ion-color-medium-contrast-rgb: 255, 255, 255;
+  --ion-color-medium-shade: #4a5870;
+  --ion-color-medium-tint: #63728a;
+}
+
+/* The dark values apply on an explicit data-theme, which the theme module sets
+ * from the stored choice or the OS preference, and under Ionic's own class so a
+ * host that only sets that still gets the dark palette. */
+:root[data-theme='dark'],
+:root.ion-palette-dark,
+:root.dark,
+.dark {
+  color-scheme: dark;
+
+  /* Surfaces and ink */
+  --ds-bg: #0b1220;
+  --ds-surface: #111a2b;
+  --ds-surface-raised: #18243a;
+  --ds-surface-sunken: #0d1626;
+  --ds-border: #27354f;
+  --ds-border-strong: #3a4b6b;
+  --ds-text: #e7eef9;
+  --ds-text-muted: #9fb0c9;
+
+  /* Brand. The accent is for text, links and focus; the solid pair is the
+   * primary button's gradient, kept dark enough (or light enough, in the dark
+   * theme) that the button label meets 4.5:1 across its whole length. */
+  --ds-accent: #6db2ff;
+  --ds-accent-soft: #14284a;
+  --ds-accent-contrast: #06101f;
+  --ds-brand-from: #2f82f2;
+  --ds-brand-to: #5bb0ff;
+  --ds-brand-sky: #86cdff;
+  --ds-gradient-brand: linear-gradient(135deg, var(--ds-brand-from), var(--ds-brand-to));
+  --ds-gradient-indicator: linear-gradient(180deg, var(--ds-brand-from), var(--ds-brand-sky));
+
+  /* Status. Each has a foreground and a soft background so a badge, a dot and
+   * an inline message can share one role. */
+  --ds-ok: #5fd08a;
+  --ds-ok-soft: #12301f;
+  --ds-warn: #f0b84a;
+  --ds-warn-soft: #33270e;
+  --ds-danger: #ff8f85;
+  --ds-danger-soft: #3c1a1a;
+  --ds-danger-contrast: #06101f;
+  --ds-info: #6db2ff;
+  --ds-info-soft: #14284a;
+  --ds-neutral: #9fb0c9;
+  --ds-neutral-soft: #0d1626;
+  /* A staging deployment: a hue none of the status roles use, so the banner
+   * cannot be mistaken for a warning or for LIVE's red. */
+  --ds-staging: #b79cff;
+  --ds-staging-soft: #2b2050;
+
+  --ds-chart-1: #56b4e9;
+  --ds-chart-2: #e69f00;
+  --ds-chart-3: #43c59e;
+  --ds-chart-4: #e08fc0;
+  --ds-chart-5: #f0b429;
+  --ds-chart-6: #8ab0e0;
+
+  --ds-shadow-1: 0 1px 2px rgb(0 0 0 / 35%);
+  --ds-shadow-2: 0 8px 24px rgb(0 0 0 / 50%);
+  --ds-scrim: rgb(2 6 14 / 65%);
+  --ds-wash: radial-gradient(60rem 42rem at 100% 0%, rgb(58 170 255 / 11%), transparent 70%);
+
+  --ion-background-color: var(--ds-bg);
+  --ion-background-color-rgb: 11, 18, 32;
+  --ion-text-color: var(--ds-text);
+  --ion-text-color-rgb: 231, 238, 249;
+  --ion-item-background: transparent;
+  --ion-card-background: var(--ds-surface);
+  --ion-toolbar-background: var(--ds-bg);
+  --ion-toolbar-color: var(--ds-text);
+  --ion-border-color: var(--ds-border);
+  --ion-placeholder-color: var(--ds-text-muted);
+
+  --ion-color-primary: #2f82f2;
+  --ion-color-primary-rgb: 47, 130, 242;
+  --ion-color-primary-contrast: #06101f;
+  --ion-color-primary-contrast-rgb: 6, 16, 31;
+  --ion-color-primary-shade: #2a75da;
+  --ion-color-primary-tint: #448ef3;
+  --ion-color-success: #5fd08a;
+  --ion-color-success-rgb: 95, 208, 138;
+  --ion-color-success-contrast: #06101f;
+  --ion-color-success-contrast-rgb: 6, 16, 31;
+  --ion-color-success-shade: #56bb7c;
+  --ion-color-success-tint: #6fd596;
+  --ion-color-warning: #f0b84a;
+  --ion-color-warning-rgb: 240, 184, 74;
+  --ion-color-warning-contrast: #06101f;
+  --ion-color-warning-contrast-rgb: 6, 16, 31;
+  --ion-color-warning-shade: #d8a643;
+  --ion-color-warning-tint: #f2bf5c;
+  --ion-color-danger: #ff8f85;
+  --ion-color-danger-rgb: 255, 143, 133;
+  --ion-color-danger-contrast: #06101f;
+  --ion-color-danger-contrast-rgb: 6, 16, 31;
+  --ion-color-danger-shade: #e68178;
+  --ion-color-danger-tint: #ff9a91;
+  --ion-color-medium: #9fb0c9;
+  --ion-color-medium-rgb: 159, 176, 201;
+  --ion-color-medium-contrast: #06101f;
+  --ion-color-medium-contrast-rgb: 6, 16, 31;
+  --ion-color-medium-shade: #8f9eb5;
+  --ion-color-medium-tint: #a9b8ce;
+}
+
+/* Base layout: 1280px-first, centred content. The page never scrolls sideways;
+ * a table that is too wide scrolls inside its own box. */
+.ds-page {
+  margin: 0 auto;
+  max-width: 1440px;
+  padding: var(--ds-space-4);
+  width: 100%;
+}
+
+@media (min-width: 768px) {
+  .ds-page {
+    padding: var(--ds-space-5);
+  }
+}
+
+@media (min-width: 1280px) {
+  .ds-page {
+    padding: var(--ds-space-6);
+  }
+}
+
+/* The in-game preview look (announcements, gifts). The game's news page and gift box are drawn in its
+ * landing site's night palette whatever the console's theme, so a preview of what a player sees
+ * keeps it in light and dark alike: one set, not per theme. Text on --game-plum is 13:1 (cream) and
+ * 11:1 (body); --game-ink on the chip fills is at least 9:1. */
+:root {
+  --game-night: #14081f;
+  --game-plum: #2a1348;
+  --game-ink: #0f0619;
+  --game-ink-soft: rgb(15 6 25 / 55%);
+  --game-cream: #fff4e0;
+  --game-body: #eadffc;
+  --game-lilac: #d6c4f5;
+  --game-grape: #8f5bff;
+  --game-sun: #ffd23f;
+  --game-pink: #ff6fb5;
+  --game-mint: #5ef2c0;
+  --game-link: #5ef2c0;
+  --game-chip-ink: #1a0a2b;
+  --game-font-heading: 'Fredoka', 'Nunito Variable', 'Nunito', ui-rounded, system-ui, sans-serif;
+}

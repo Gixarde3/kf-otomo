@@ -1,0 +1,16 @@
+# The two hosts of one stack split over a core host and an edge host (design/48 §8,
+# docs/guide/run-on-two-hosts.md). Copy to deploy/multihost/hosts (git-ignored) on the core host,
+# which is where the secrets are generated and from where the scripts in deploy/multihost/scripts
+# reach the edge host over SSH.
+#
+# One line per host, whitespace-separated:
+#
+#   role   the host's role: core or edge (exactly one of each); also its name in certificates
+#   ssh    how the core host reaches it with ssh (user@address); "-" for the core host itself
+#   wg     its WireGuard address, in one private /24 shared by both (10.20.0.0/24 below)
+#   peer   its WireGuard endpoint as the other host dials it: public address and UDP port
+#   dir    the repository checkout on that host (deploy/ is under it)
+#
+# role  ssh                 wg          peer                 dir
+core    -                   10.20.0.1   203.0.113.10:51820   /srv/otomo
+edge    ops@203.0.113.11    10.20.0.2   203.0.113.11:51820   /srv/otomo

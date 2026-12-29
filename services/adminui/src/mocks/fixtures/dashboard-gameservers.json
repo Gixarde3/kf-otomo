@@ -1,0 +1,58 @@
+{
+  "generated_at": "2026-11-06T12:00:00Z",
+  "head": { "channel": "staging", "release_id": "42" },
+  "degraded": [],
+  "servers": [
+    {
+      "server_id": "gs-1",
+      "internal_addr": "gs-1:27015",
+      "state": "busy",
+      "transport": "otomo-udp",
+      "capacity": 8,
+      "players_connected": 5,
+      "registered_at": "2026-11-06T09:00:00Z",
+      "last_heartbeat": "2026-11-06T11:59:57Z",
+      "heartbeat_age_seconds": 3,
+      "build": "1.8.0-4f2a9c1",
+      "config_release": "17",
+      "docs_release_id": "42",
+      "docs_staged_release_id": null,
+      "reported_at": "2026-11-06T11:59:57Z",
+      "release_status": "current"
+    },
+    {
+      "server_id": "gs-2",
+      "internal_addr": "gs-2:27015",
+      "state": "free",
+      "transport": "otomo-udp",
+      "capacity": 8,
+      "players_connected": 0,
+      "registered_at": "2026-11-06T08:00:00Z",
+      "last_heartbeat": "2026-11-06T11:59:58Z",
+      "heartbeat_age_seconds": 2,
+      "build": "1.8.0-4f2a9c1",
+      "config_release": "16",
+      "docs_release_id": "41",
+      "docs_staged_release_id": "42",
+      "reported_at": "2026-11-06T11:59:58Z",
+      "release_status": "behind"
+    },
+    {
+      "server_id": "gs-3",
+      "internal_addr": "gs-3:27015",
+      "state": "free",
+      "transport": "otomo-udp",
+      "capacity": 8,
+      "players_connected": 0,
+      "registered_at": "2026-11-06T07:00:00Z",
+      "last_heartbeat": "2026-11-06T11:59:45Z",
+      "heartbeat_age_seconds": 15,
+      "build": null,
+      "config_release": null,
+      "docs_release_id": null,
+      "docs_staged_release_id": null,
+      "reported_at": null,
+      "release_status": "unknown"
+    }
+  ]
+}

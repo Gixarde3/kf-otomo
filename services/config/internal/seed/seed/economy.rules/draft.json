@@ -1,0 +1,94 @@
+{
+  "currencies": [
+    "gold"
+  ],
+  "items": [],
+  "item_attrs": {
+    "level": {
+      "type": "integer",
+      "min": 0,
+      "max": 50,
+      "description": "how far the item has been raised"
+    },
+    "durability": {
+      "type": "integer",
+      "min": 0,
+      "max": 100,
+      "description": "wear left; 0 is worn out"
+    }
+  },
+  "classes": {
+    "match_end": [
+      {
+        "currency": "gold",
+        "amount": 100
+      }
+    ],
+    "daily.box": [
+      {
+        "currency": "gold",
+        "amount": 250
+      }
+    ],
+    "event.mail": [
+      {
+        "currency": "gold",
+        "amount": 500
+      }
+    ],
+    "gift.compensation": [
+      {
+        "currency": "gold",
+        "amount": 300
+      }
+    ]
+  },
+  "ceilings": [
+    {
+      "faucet": "*",
+      "currency": "gold",
+      "amount": 20000,
+      "window": "24h"
+    }
+  ],
+  "entitlements": {
+    "daily.box": {
+      "description": "one a day, ready the moment it is minted",
+      "max_open": 3,
+      "classes": [
+        "daily.box"
+      ],
+      "mint_limit": {
+        "count": 1,
+        "window": "24h"
+      }
+    },
+    "event.mail": {
+      "description": "whatever an event sends; it may wait up to a week",
+      "classes": [
+        "event.mail"
+      ],
+      "delay": {
+        "min": "0s",
+        "max": "168h"
+      },
+      "early_claim": {
+        "cost": [
+          {
+            "currency": "gold",
+            "amount": 20
+          }
+        ],
+        "per": "1h"
+      }
+    },
+    "gift": {
+      "description": "staff gifts and compensation: the player opens them from the gift box",
+      "player_claim": true,
+      "classes": [
+        "gift.compensation"
+      ]
+    }
+  },
+  "entitlement_triggers": []
+}

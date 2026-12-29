@@ -1,0 +1,340 @@
+{
+  "type": "object",
+  "$defs": {
+    "grant": {
+      "type": "object",
+      "required": [
+        "amount"
+      ],
+      "properties": {
+        "item": {
+          "type": "string",
+          "title": "Item"
+        },
+        "amount": {
+          "type": "integer",
+          "title": "Amount",
+          "minimum": 1
+        },
+        "currency": {
+          "type": "string",
+          "title": "Currency"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "title": "economy.rules",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "required": [
+    "currencies",
+    "items",
+    "classes",
+    "ceilings"
+  ],
+  "properties": {
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "stackable"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Item id",
+            "pattern": "^[a-z][a-z_]*:[A-Za-z0-9_.-]+$|^[a-z][a-z0-9_]*$"
+          },
+          "max_stack": {
+            "type": "integer",
+            "title": "Max stack",
+            "minimum": 0,
+            "description": "0 means no cap. Ignored for a possession."
+          },
+          "stackable": {
+            "type": "boolean",
+            "title": "Stackable",
+            "description": "A possession is unique (a skin, a disc); a stack moves as a quantity."
+          },
+          "display_slot": {
+            "type": "string",
+            "title": "Display slot",
+            "pattern": "^[a-z][a-z0-9_]{0,31}$",
+            "description": "The player-card slot this item may be shown in (a badge, a title). Absent for an item that is never displayed."
+          }
+        },
+        "additionalProperties": false
+      },
+      "title": "Item catalogue"
+    },
+    "classes": {
+      "type": "object",
+      "title": "Reward classes",
+      "description": "A named set of grants. Callers name a class; the amounts live here.",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/grant"
+        },
+        "minItems": 1
+      }
+    },
+    "ceilings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "faucet",
+          "currency",
+          "amount",
+          "window"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "title": "Amount",
+            "minimum": 0
+          },
+          "faucet": {
+            "type": "string",
+            "title": "Faucet",
+            "description": "A class name, or * for every faucet."
+          },
+          "window": {
+            "type": "string",
+            "title": "Window",
+            "description": "A Go duration, e.g. 24h."
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          }
+        },
+        "additionalProperties": false
+      },
+      "title": "Faucet ceilings"
+    },
+    "currencies": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "title": "Currencies"
+    },
+    "entitlements": {
+      "type": "object",
+      "title": "Entitlement kinds",
+      "description": "The kinds of reward a player can be owed: claimable once, not before it is due, and paid through a reward class. A kind not listed here cannot be minted. Every guard below is optional; a kind that sets none behaves as it always has.",
+      "propertyNames": {
+        "pattern": "^[a-z0-9._-]{1,64}$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "description": "For whoever reads this document. Reaches no log line and no client.",
+            "maxLength": 280
+          },
+          "max_open": {
+            "type": "integer",
+            "title": "Most unclaimed at once",
+            "description": "How many unclaimed rows of this kind one player may hold. Claiming one makes room for another. Absent means no cap.",
+            "minimum": 1
+          },
+          "classes": {
+            "type": "array",
+            "title": "Allowed reward classes",
+            "description": "The reward classes this kind may pay. A mint naming any other class is refused with class_not_allowed, which keeps a cheap kind from being minted with an expensive class. Absent means any declared class.",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9._-]{1,64}$"
+            }
+          },
+          "mint_limit": {
+            "type": "object",
+            "title": "Mint limit",
+            "description": "How many rows of this kind one player may be given inside a rolling window. Rows already claimed count; only time makes room. Over the limit the mint is refused with mint_limited.",
+            "additionalProperties": false,
+            "required": [
+              "count",
+              "window"
+            ],
+            "properties": {
+              "count": {
+                "type": "integer",
+                "title": "Rows",
+                "description": "The most rows one player may be given inside the window.",
+                "minimum": 1
+              },
+              "window": {
+                "type": "string",
+                "title": "Window",
+                "description": "A Go duration such as \"24h\".",
+                "pattern": "^[0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h)([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*$"
+              }
+            }
+          },
+          "early_claim": {
+            "type": "object",
+            "title": "Early claim",
+            "description": "Lets a player claim a row before it is due, for a price taken from their wallet in the same transaction that pays the reward. Absent means a row cannot be claimed before it is due. A claim of a row that is already due is never charged.",
+            "additionalProperties": false,
+            "required": [
+              "cost"
+            ],
+            "properties": {
+              "cost": {
+                "type": "array",
+                "title": "Price",
+                "description": "What is charged, one entry per currency.",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "currency",
+                    "amount"
+                  ],
+                  "properties": {
+                    "currency": {
+                      "type": "string",
+                      "title": "Currency",
+                      "description": "A declared currency."
+                    },
+                    "amount": {
+                      "type": "integer",
+                      "title": "Amount",
+                      "description": "Charged once, or per step when a step length is set.",
+                      "minimum": 1
+                    }
+                  }
+                }
+              },
+              "per": {
+                "type": "string",
+                "title": "Step length",
+                "description": "When set, the price is multiplied by the number of steps of this length still remaining, rounded up (at least 1s). Absent means the price is charged once however long remains.",
+                "pattern": "^[0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h)([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*$"
+              }
+            }
+          },
+          "delay": {
+            "type": "object",
+            "title": "Delay bounds",
+            "description": "Bounds on how far from now a row's available time may be at mint. Outside them the mint is refused with available_at_out_of_range. Set a minimum to stop a kind meant to wait from being minted ready; leave a bound out for no limit on that side.",
+            "additionalProperties": false,
+            "minProperties": 1,
+            "properties": {
+              "min": {
+                "type": "string",
+                "title": "At least",
+                "description": "The shortest wait, as a Go duration such as \"1h\". \"0s\" refuses a time in the past.",
+                "pattern": "^[0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h)([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*$"
+              },
+              "max": {
+                "type": "string",
+                "title": "At most",
+                "description": "The longest wait, as a Go duration such as \"48h\".",
+                "pattern": "^[0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h)([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*$"
+              }
+            }
+          }
+        }
+      }
+    },
+    "entitlement_triggers": {
+      "type": "array",
+      "title": "Entitlement triggers",
+      "description": "Mint an entitlement when a game reports a fact, instead of the game server deciding when a player gets one. Each trigger names a fact declared in the economy.tasks document, an optional condition over that fact's fields, the kind to mint, and a list of picks: the first pick whose condition holds decides the reward class and how long until it can be claimed, or, when the picks carry weights, one of the matching picks is drawn in proportion to its weight. A trigger may also copy some of the fact's fields into the minted entitlement's meta. Every guard of the kind applies; a refused mint never fails the fact report. The order matters: a trigger's position is part of the key that makes a re-reported fact mint once, so add new triggers at the end.",
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "on",
+          "kind",
+          "pick"
+        ],
+        "properties": {
+          "on": {
+            "type": "string",
+            "title": "Fact",
+            "description": "A fact name declared in economy.tasks. Each time the game reports it, this trigger is evaluated.",
+            "pattern": "^[a-z0-9._:-]{1,128}$"
+          },
+          "when": {
+            "type": "object",
+            "title": "Condition",
+            "description": "Optional. The trigger fires only when this holds for the reported fields. Same grammar as a task track: {\"field\": \"score\", \"gte\": 100}, combined with all, any or not. Absent means every report."
+          },
+          "kind": {
+            "type": "string",
+            "title": "Entitlement kind",
+            "description": "The kind to mint. It must be declared above.",
+            "pattern": "^[a-z0-9._-]{1,64}$"
+          },
+          "pick": {
+            "type": "array",
+            "title": "Picks",
+            "description": "Candidate outcomes. Without weights they are tried in order: the first whose condition holds (or that has none) is used. If every pick has a weight, one of the picks whose condition holds is drawn with probability proportional to its weight, reproducibly from a hash of the fact key and the trigger's position, so a re-reported fact gets the same pick. Giving a weight to some picks and not others is refused. If none holds, nothing is minted.",
+            "minItems": 1,
+            "maxItems": 16,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "class"
+              ],
+              "properties": {
+                "when": {
+                  "type": "object",
+                  "title": "Condition",
+                  "description": "Optional. This pick applies only when the condition holds for the reported fields."
+                },
+                "class": {
+                  "type": "string",
+                  "title": "Reward class",
+                  "description": "The class paid when the row is claimed. It must be declared and allowed by the kind.",
+                  "pattern": "^[a-z0-9._-]{1,64}$"
+                },
+                "delay": {
+                  "type": "string",
+                  "title": "Delay",
+                  "description": "How long after the report the row becomes claimable, as a Go duration such as \"1h\". Absent means at once. Must sit inside the kind's delay bounds.",
+                  "pattern": "^[0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h)([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))*$"
+                },
+                "weight": {
+                  "type": "integer",
+                  "title": "Weight",
+                  "description": "Optional, but all or none of a trigger's picks. A positive integer: this pick's share of the draw among the picks whose condition holds. Weights 60, 30 and 10 give 60%, 30% and 10% when all three match. The weights of one trigger add up to at most 1000000. The draw is uniform over a SHA-256 of the fact key and the trigger's position; that hash is not secret, so rely on the kind's mint_limit and max_open, not on the draw, to bound what a game server that picks its own keys can collect.",
+                  "minimum": 1,
+                  "maximum": 1000000
+                }
+              }
+            }
+          },
+          "meta": {
+            "type": "array",
+            "title": "Fact fields to copy into meta",
+            "description": "Optional. Names of fields declared on the trigger's fact. Their reported values are copied into the minted entitlement's meta beside fact and trigger, e.g. [\"score\"] gives meta {\"fact\": \"match_end\", \"trigger\": 0, \"score\": 1200}. Timestamps are written as RFC 3339 UTC text. A name that is not a field of the fact, a repeat, and the names fact and trigger are refused. Meta stays bounded by its 8 KiB size limit; a copy that would pass it is refused as that trigger's outcome (meta_too_large). Meta never carries value.",
+            "maxItems": 16,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9._:-]{1,128}$"
+            }
+          }
+        }
+      }
+    }
+  },
+  "description": "Currencies, the item catalogue, reward classes and faucet ceilings. Read by services/economy (design/24 §2.1). An amount is minor units of a currency, or a count of an item; a class names grants, never the caller a number.",
+  "additionalProperties": false
+}

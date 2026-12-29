@@ -1,0 +1,263 @@
+{
+  "pools": [
+    {
+      "id": "recipe.fireball",
+      "cost": [
+        {
+          "item": "resource.nature_essence",
+          "amount": 2
+        }
+      ],
+      "entries": [
+        {
+          "item": "spell.fireball",
+          "weight": 100,
+          "rarity": "spell"
+        }
+      ],
+      "pity": {
+        "after": 0,
+        "rarity": "spell"
+      },
+      "max_count": 1,
+      "duplicates": {
+        "policy": "ignore"
+      },
+      "window": {},
+      "listed": true,
+      "payment_match": true
+    },
+    {
+      "id": "recipe.water_slicer",
+      "cost": [
+        {
+          "item": "resource.water_essence",
+          "amount": 2
+        }
+      ],
+      "entries": [
+        {
+          "item": "spell.water_slicer",
+          "weight": 100,
+          "rarity": "spell"
+        }
+      ],
+      "pity": {
+        "after": 0,
+        "rarity": "spell"
+      },
+      "max_count": 1,
+      "duplicates": {
+        "policy": "ignore"
+      },
+      "window": {},
+      "listed": true,
+      "payment_match": true
+    },
+    {
+      "id": "recipe.seeds_of_sprout",
+      "cost": [
+        {
+          "item": "resource.nature_essence",
+          "amount": 1
+        },
+        {
+          "item": "resource.water_essence",
+          "amount": 1
+        }
+      ],
+      "entries": [
+        {
+          "item": "spell.seeds_of_sprout",
+          "weight": 100,
+          "rarity": "spell"
+        }
+      ],
+      "pity": {
+        "after": 0,
+        "rarity": "spell"
+      },
+      "max_count": 1,
+      "duplicates": {
+        "policy": "ignore"
+      },
+      "window": {},
+      "listed": true,
+      "payment_match": true
+    },
+    {
+      "id": "recipe.flame_sigil",
+      "cost": [
+        {
+          "item": "resource.fire_essence",
+          "amount": 3
+        }
+      ],
+      "entries": [
+        {
+          "item": "spell.flame_sigil",
+          "weight": 100,
+          "rarity": "spell"
+        }
+      ],
+      "pity": {
+        "after": 0,
+        "rarity": "spell"
+      },
+      "max_count": 1,
+      "duplicates": {
+        "policy": "ignore"
+      },
+      "window": {},
+      "listed": true,
+      "payment_match": true
+    },
+    {
+      "id": "recipe.emberguard",
+      "cost": [
+        {
+          "item": "resource.fire_essence",
+          "amount": 2
+        },
+        {
+          "item": "resource.nature_essence",
+          "amount": 1
+        }
+      ],
+      "entries": [
+        {
+          "item": "spell.emberguard",
+          "weight": 100,
+          "rarity": "spell"
+        }
+      ],
+      "pity": {
+        "after": 0,
+        "rarity": "spell"
+      },
+      "max_count": 1,
+      "duplicates": {
+        "policy": "ignore"
+      },
+      "window": {},
+      "listed": true,
+      "payment_match": true
+    },
+    {
+      "id": "recipe.wave_surge",
+      "cost": [
+        {
+          "item": "resource.water_essence",
+          "amount": 3
+        }
+      ],
+      "entries": [
+        {
+          "item": "spell.wave_surge",
+          "weight": 100,
+          "rarity": "spell"
+        }
+      ],
+      "pity": {
+        "after": 0,
+        "rarity": "spell"
+      },
+      "max_count": 1,
+      "duplicates": {
+        "policy": "ignore"
+      },
+      "window": {},
+      "listed": true,
+      "payment_match": true
+    },
+    {
+      "id": "recipe.healing_rain",
+      "cost": [
+        {
+          "item": "resource.water_essence",
+          "amount": 2
+        },
+        {
+          "item": "resource.nature_essence",
+          "amount": 1
+        }
+      ],
+      "entries": [
+        {
+          "item": "spell.healing_rain",
+          "weight": 100,
+          "rarity": "spell"
+        }
+      ],
+      "pity": {
+        "after": 0,
+        "rarity": "spell"
+      },
+      "max_count": 1,
+      "duplicates": {
+        "policy": "ignore"
+      },
+      "window": {},
+      "listed": true,
+      "payment_match": true
+    },
+    {
+      "id": "recipe.thorn_turret",
+      "cost": [
+        {
+          "item": "resource.nature_essence",
+          "amount": 3
+        }
+      ],
+      "entries": [
+        {
+          "item": "spell.thorn_turret",
+          "weight": 100,
+          "rarity": "spell"
+        }
+      ],
+      "pity": {
+        "after": 0,
+        "rarity": "spell"
+      },
+      "max_count": 1,
+      "duplicates": {
+        "policy": "ignore"
+      },
+      "window": {},
+      "listed": true,
+      "payment_match": true
+    },
+    {
+      "id": "recipe.natures_blessing",
+      "cost": [
+        {
+          "item": "resource.nature_essence",
+          "amount": 2
+        },
+        {
+          "item": "resource.water_essence",
+          "amount": 2
+        }
+      ],
+      "entries": [
+        {
+          "item": "spell.natures_blessing",
+          "weight": 100,
+          "rarity": "spell"
+        }
+      ],
+      "pity": {
+        "after": 0,
+        "rarity": "spell"
+      },
+      "max_count": 1,
+      "duplicates": {
+        "policy": "ignore"
+      },
+      "window": {},
+      "listed": true,
+      "payment_match": true
+    }
+  ]
+}

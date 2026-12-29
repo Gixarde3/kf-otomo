@@ -1,0 +1,25 @@
+{
+  "description": "Reference translations for scoring a provider adapter's localization drafts (design/45-ai-features.md section 10). Each case is a draft request with the glossary it carries and a reference per language. A draft is scored by character n-gram F-score against the reference, by whether every glossary term it should use is present, and by whether every placeholder survives unchanged.",
+  "glossary": [
+    {"term": "Snowflake", "translations": {"fr": "Flocon", "de": "Schneeflocke", "ja": "スノーフレーク", "es": "Copo"}},
+    {"term": "Guild Hall", "translations": {"fr": "Salle de guilde", "de": "Gildenhalle", "ja": "ギルドホール", "es": "Sala del gremio"}},
+    {"term": "Otomo", "keep": true}
+  ],
+  "cases": [
+    {"key": "event.title", "kind": "announcement", "source": "Winter event: collect Snowflakes",
+     "references": {"fr": "Événement d'hiver : collectez des Flocons", "de": "Winterevent: Sammle Schneeflocken", "es": "Evento de invierno: recoge Copos"},
+     "terms": {"fr": ["Flocon"], "de": ["Schneeflocke"], "es": ["Copo"]}, "placeholders": []},
+    {"key": "event.body", "kind": "announcement", "source": "Bring {count} Snowflakes to the Guild Hall before {date}.",
+     "references": {"fr": "Apportez {count} Flocons à la Salle de guilde avant le {date}.", "de": "Bringe {count} Schneeflocken vor dem {date} zur Gildenhalle.", "es": "Lleva {count} Copos a la Sala del gremio antes del {date}."},
+     "terms": {"fr": ["Flocon", "Salle de guilde"], "de": ["Schneeflocke", "Gildenhalle"], "es": ["Copo", "Sala del gremio"]}, "placeholders": ["{count}", "{date}"]},
+    {"key": "ui.play", "kind": "strings", "source": "Play",
+     "references": {"fr": "Jouer", "de": "Spielen", "es": "Jugar", "ja": "プレイ"},
+     "terms": {}, "placeholders": []},
+    {"key": "ui.welcome", "kind": "strings", "source": "Welcome to Otomo, %s!",
+     "references": {"fr": "Bienvenue sur Otomo, %s !", "de": "Willkommen bei Otomo, %s!", "es": "¡Bienvenido a Otomo, %s!"},
+     "terms": {"fr": ["Otomo"], "de": ["Otomo"], "es": ["Otomo"]}, "placeholders": ["%s"]},
+    {"key": "ui.guild_full", "kind": "strings", "source": "The Guild Hall is full.",
+     "references": {"fr": "La Salle de guilde est pleine.", "de": "Die Gildenhalle ist voll.", "ja": "ギルドホールは満員です。"},
+     "terms": {"fr": ["Salle de guilde"], "de": ["Gildenhalle"], "ja": ["ギルドホール"]}, "placeholders": []}
+  ]
+}

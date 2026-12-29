@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Session loadout rules",
+  "description": "The versioned schemas Session checks a player's loadout document against. Server-only: never sent to clients. Session reads the live release's document and refuses it whole if any member is unknown or any version does not compile, keeping the last document that parsed. A release that does not include this namespace means loadouts are not enabled. A published document must define at least one version; the seeded draft defines version 1 as any object, which constrains a loadout only to being an object. The whole document must stay under 1 MiB, which JSON Schema cannot express.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["active_version", "versions"],
+  "properties": {
+    "active_version": {
+      "type": "integer",
+      "description": "The schema version new loadouts are written in. It must be one of the keys of versions.",
+      "minimum": 1
+    },
+    "lifetime_seconds": {
+      "type": "integer",
+      "description": "How long a loadout survives without being saved, in seconds, before it reads as empty and the next save starts again at revision 1. 0, or leaving it out, means a loadout is kept until the player changes it. At most one year (31622400).",
+      "minimum": 0,
+      "maximum": 31622400
+    },
+    "ready_policy": {
+      "type": "string",
+      "description": "What a player's Ready means for their loadout. \"free\" (the default when left out) lets them keep saving, and whatever is saved when the leader launches is what the match uses. \"lock\" refuses a save from a player who is ready until they un-ready.",
+      "enum": ["free", "lock"]
+    },
+    "versions": {
+      "type": "object",
+      "description": "Schema versions Session accepts, keyed by version: a whole number from 1 written without leading zeros. Each value is a JSON Schema (draft 2020-12) for a whole loadout document of that version; it may not reference external resources. Add an entry to add a version; remove one to stop accepting it.",
+      "minProperties": 1,
+      "propertyNames": { "pattern": "^[1-9][0-9]*$" },
+      "additionalProperties": {
+        "type": "object",
+        "description": "A JSON Schema for a loadout document of this version."
+      }
+    }
+  },
+  "examples": [
+    {
+      "active_version": 2,
+      "lifetime_seconds": 7200,
+      "ready_policy": "lock",
+      "versions": {
+        "1": { "type": "object" },
+        "2": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "entries": { "type": "array", "maxItems": 8, "items": { "type": "string" } } }
+        }
+      }
+    }
+  ]
+}

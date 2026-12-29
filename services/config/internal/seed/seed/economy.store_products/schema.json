@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Economy store products",
+  "description": "Maps store and web payment products to what the economy grants for one purchase. A verified store transaction (an App Store signed transaction, a Play purchase, a processor's completed checkout) is granted the product its store product id maps to; a product id a store reports that no product names is refused as unknown_store_product. The economy validates the document again when it loads a release (every grant names a declared currency or item, and a store product id maps to one product per store) and keeps the last good rules if it is refused.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["products"],
+  "properties": {
+    "refund_policy": {
+      "title": "Refund policy",
+      "description": "What a refund or revocation does with what the player has already spent of the grant. clawback: take back what is left and write the rest off. flag (default): take back what is left and mark the purchase for staff review when anything could not be taken. debt: take back what is left and record the rest as a debt the player's next purchases of that currency pay off first. No policy takes a balance below zero.",
+      "type": "string",
+      "enum": ["clawback", "flag", "debt"],
+      "default": "flag"
+    },
+    "products": {
+      "type": "array",
+      "title": "Products",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "stores", "grants"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The economy's product id: what checks, checkouts and the staff pages name.",
+            "pattern": "^[a-z0-9._:-]{1,128}$"
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["consumable", "non_consumable", "subscription"],
+            "default": "consumable",
+            "description": "A Play consumable is consumed after the grant so it can be bought again; a subscription is verified through the store's subscription read and granted once per period."
+          },
+          "stores": {
+            "type": "object",
+            "description": "The product's own id in each store or payment driver that sells it: apple (App Store product id), google (Play product id), stripe (a price id).",
+            "minProperties": 1,
+            "propertyNames": {"pattern": "^[a-z0-9._-]{1,32}$"},
+            "additionalProperties": {"type": "string", "minLength": 1, "maxLength": 200, "pattern": "^[!-~]+$"}
+          },
+          "grants": {
+            "type": "array",
+            "minItems": 1,
+            "description": "What one purchase pays: each entry names exactly one of currency and item.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["amount"],
+              "properties": {
+                "currency": {"type": "string"},
+                "item": {"type": "string"},
+                "amount": {"type": "integer", "minimum": 1}
+              }
+            }
+          },
+          "value": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0,
+            "description": "What the minors' purchase cap (ECONOMY_MINOR_PURCHASE_CAP) counts for one purchase, in the unit the operator states the cap in. Not a price: each store sets its own prices."
+          },
+          "refund_policy": {
+            "type": "string",
+            "enum": ["clawback", "flag", "debt"],
+            "description": "This product's own policy, over the document's."
+          },
+          "description": {"type": "string", "maxLength": 280}
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "refund_policy": "flag",
+      "products": [
+        {"id": "gems.100", "stores": {"apple": "com.example.game.gems100", "google": "gems_100", "stripe": "price_123"},
+         "grants": [{"currency": "gems", "amount": 100}], "value": 199},
+        {"id": "starter.pack", "kind": "non_consumable", "stores": {"apple": "com.example.game.starter"},
+         "grants": [{"item": "item:starter", "amount": 1}, {"currency": "gems", "amount": 50}], "value": 499, "refund_policy": "debt"}
+      ]
+    }
+  ]
+}

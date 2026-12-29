@@ -1,0 +1,4 @@
+{
+  "audience": "server",
+  "description": "The rules Session enforces: party and friend limits, display-name rules, the lobby settings a party leader may choose and the display slots a player may point at an item they own. The seeded draft is example data; an instance publishes its own."
+}

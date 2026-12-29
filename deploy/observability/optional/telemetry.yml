@@ -1,0 +1,9 @@
+# The telemetry service's scrape job (compose profile `telemetry`). Not read from here: a host that runs
+# the service copies this file into deploy/observability/scrape.d/ and reloads Prometheus
+# (docs/guide/telemetry.md, Step 1). CI validates it together with prometheus.yml.
+scrape_configs:
+  - job_name: telemetry
+    static_configs:
+      - targets: ["telemetry:9090"]
+        labels:
+          service: telemetry

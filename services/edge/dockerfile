@@ -1,0 +1,17 @@
+# The public edge: nginx serving the player gateway and the wiki sites, in one of
+# two listen modes. In `tls` (the default) it terminates TLS and the certificate
+# comes from the host's certbot (deploy/edge/), mounted read-only; this image
+# never talks to Let's Encrypt itself, so no restart can ever spend a certificate
+# from Let's Encrypt's weekly rate limit. In `behind-proxy` a front terminates TLS
+# and this container speaks plain HTTP on 8080 to it, with no certificate at all.
+FROM nginx:1.27-alpine
+RUN rm -f /etc/nginx/conf.d/default.conf
+COPY nginx.conf /etc/nginx/nginx.conf
+COPY templates/ /etc/otomo-edge/templates/
+COPY edge-render edge-reload edge-entrypoint /usr/local/bin/
+RUN chmod 0755 /usr/local/bin/edge-render /usr/local/bin/edge-reload /usr/local/bin/edge-entrypoint \
+    && mkdir -p /var/www/acme
+# 80/443 are the TLS mode's; 8080 is behind-proxy's. Documentation only: which of
+# them is bound is the rendered config's decision, not the image's.
+EXPOSE 80 443 8080
+ENTRYPOINT ["/usr/local/bin/edge-entrypoint"]

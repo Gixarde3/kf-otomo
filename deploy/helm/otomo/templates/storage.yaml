@@ -1,0 +1,53 @@
+{{- /*
+The shared volumes (Compose's named volumes and deploy/secrets/jwks). Kept on uninstall: they
+hold content blobs, recordings and crash logs.
+*/ -}}
+{{- $root := . -}}
+{{- range $claim, $c := .Values.storage.claims }}
+{{- if or (not $c.profile) (index $root.Values.profiles $c.profile) }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: otomo-{{ $claim }}
+  labels:
+    {{- include "otomo.labels" (dict "root" $root "name" $claim) | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: [{{ $root.Values.storage.accessMode }}]
+  {{- with $root.Values.storage.storageClassName }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $c.size }}
+{{- end }}
+{{- end }}
+---
+# The admin UI's runtime settings: what deploy/scripts/profile.sh renders into
+# deploy/.rendered/env.json for Compose.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: otomo-adminui-env
+  labels:
+    {{- include "otomo.labels" (dict "root" $root "name" "admin-ui") | nindent 4 }}
+data:
+  env.json: |
+    {
+      "apiBaseUrl": "",
+      "appTitle": "Otomo Admin",
+      "environment": {{ .Values.environment | quote }},
+      "auth": {
+        "loginPath": "/admin-auth/login",
+        "mePath": "/admin-auth/me",
+        "refreshPath": "/admin-auth/refresh",
+        "logoutPath": "/admin-auth/logout",
+        "mfaPath": "/admin-auth/mfa/verify",
+        "onboardLookupPath": "/admin-auth/onboard/lookup",
+        "onboardRedeemPath": "/admin-auth/onboard",
+        "mfaEnrollPath": "/admin-auth/mfa/enroll",
+        "mfaConfirmPath": "/admin-auth/mfa/confirm"
+      }
+    }

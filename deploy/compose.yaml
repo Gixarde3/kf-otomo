@@ -1,0 +1,2859 @@
+# COM-7: the Compose base file. Internal network, Postgres, Valkey, registry,
+# named volumes, and only the gateways reaching outside.
+#
+# Acceptance (design/00-common-stack.md:172): `docker compose up` brings up
+# infrastructure cleanly on a fresh VM. Everything host-specific is a variable,
+# so that is true of any VM, not only the one it was written on.
+#
+# Three decisions worth reading before changing anything:
+#
+# 1. NOTHING here publishes a port except the two gateways, and the registry on
+#    the loopback interface. Services address each other by Compose DNS
+#    (`postgres:5432`, `auth:8080`), which is what design/00-common-stack.md:74
+#    requires and what makes NET-1 (a second VM, Swarm overlay) a change to this
+#    file only, with no service code touched.
+#
+# 2. Both gateways bind the loopback interface by default. `gateway` is the
+#    player edge; it used to bind 0.0.0.0:8080 on the grounds that the host
+#    firewall allowed that port, but a Docker-published port is NATed in
+#    PREROUTING and forwarded, so it never passes through ufw-user-input: the UFW
+#    rule was decorative and the binding was the only real control. Reach the
+#    player edge with an SSH tunnel instead:
+#        ssh -L 8080:localhost:8080 you@your-server
+#    Set GATEWAY_BIND_ADDR in .env to publish it again deliberately. `gateway_dev`
+#    is the staff control plane and binds 127.0.0.1:8090, because its README says
+#    it "must not be internet-reachable" (services/gateway_dev/README.md:117):
+#    /admin-auth/ and /admin/ are unauthenticated by design, so exposure is a
+#    whole-service bypass, not a hardening nicety. Keeping it on the loopback
+#    interface means the host firewall does not have to be right for that to hold.
+#
+# 3. Secrets arrive through deploy/.env and two generated files beside it, never
+#    through this file or the repository (COM-9). See deploy/README.md. The
+#    Postgres and Valkey passwords therefore live in the container's environment
+#    or its config file rather than in this YAML, and `docker inspect` shows the
+#    environment ones to anyone who can talk to the daemon. That is the COM-9
+#    shape (an env file at deploy time) and it is called out in the README as the
+#    thing to replace when NET-1 moves this to Swarm secrets.
+#
+# The admin plane is here now: admin-auth, config, patch, dashboard and admin-ui,
+# and so is the player plane's first half: auth and session. The
+# allocator and the matchmaker, once stubs, have joined since.
+#
+# Images. Every image built from this repository is named
+#     ${OTOMO_IMAGE_<NAME>:-127.0.0.1:5000/otomo-<name>:<tag>}
+# Left unset, which is what a host that builds from source does, the name is the local
+# tag and `build:` makes it. `deploy/scripts/up.sh --version vX.Y.Z` sets the variables
+# from that release's images.lock to digest-pinned published images, pulls them and
+# starts with --no-build (docs/guide/install-a-release.md). Do not set them in .env: a
+# plain `up.sh` would then try to build onto a digest. ci/scripts/check-image-vars.py
+# keeps every service on this pattern and the release workflow's image list in step.
+
+name: otomo
+
+# Every container logs through json-file, which grows without limit by default.
+# This VM has 27 GB free and runs a game server, so an unbounded log is a real
+# way to fill it.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+networks:
+  otomo-net:
+    name: otomo-net
+    driver: bridge
+    # Not `internal: true`. That flag also blocks egress to the internet, which
+    # the auth service will need for external identity providers (Google, Steam)
+    # and which nothing here needs today. The network is private because nothing
+    # publishes a port from it, which is what COM-7 asks for, not because traffic
+    # is filtered.
+    #
+    # The subnet is fixed because the mcp container believes gateway_dev's
+    # X-Forwarded-For from this subnet (OTOMO_MCP_TRUSTED_PROXY) and because
+    # deploy/docs/ADMIN-ACCESS.md names an address on its bridge. Auth no longer
+    # trusts anything here: the player gateway reaches it over otomo-gateway below.
+    # Changing this on a running host makes the next `compose up` recreate the
+    # network and every container on it.
+    ipam:
+      config:
+        - subnet: 172.31.251.0/24
+          ip_range: 172.31.251.128/25
+
+  # The public tier: the two edges, the player gateway, the tunnel connector and
+  # the wiki sites, and nothing else, so an internet-facing container cannot reach
+  # Postgres or any internal service. The subnet is fixed because the gateway
+  # trusts X-Forwarded-For only from the edges' addresses (below), and because
+  # `edge-proxy` believes a client-address header only from peers on this tier.
+  otomo-edge:
+    name: otomo-edge
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.31.250.0/28
+          # Dynamic addresses come from .8-.14 only, so the fixed ones - .2
+          # (`edge`), .3 (`edge-proxy`), .4 (`cloudflared`) - can never be handed
+          # to whichever container joins the network first.
+          ip_range: 172.31.250.8/29
+
+  # The player gateway's own link to auth, joined by `gateway` and `auth` and by
+  # nothing else (check-compose.sh asserts both). Auth believes X-Forwarded-For only
+  # from this network's dynamic ip_range (AUTH_TRUSTED_PROXIES, 01-auth R25), so
+  # every gateway copy is trusted without a fixed address and `--scale gateway=N`
+  # works (design/38-replica-audit.md, gateway). The gateway reaches auth here by
+  # the alias `auth-via-gateway`, which exists on this network only, so its
+  # connections always leave from its address in the range; plain `auth` could
+  # resolve to auth's otomo-net address, where the gateway is not trusted.
+  #
+  # Only the ip_range is trusted, not the whole subnet: .1 is the host's end of
+  # the bridge, and a process on the host must not be able to name a client.
+  # Auth's own copies also take addresses in the range; that is harmless, since
+  # auth never calls itself. `internal: true` gives the network no egress and no
+  # default route, so it cannot change where either container's other traffic goes.
+  otomo-gateway:
+    name: otomo-gateway
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.31.252.0/24
+          ip_range: 172.31.252.128/25
+
+volumes:
+  postgres-data:
+  # WAL segments and base backups for point-in-time restore (POSTGRES_ARCHIVE_MODE=on). Empty and
+  # unused while archiving is off. On a real deployment copy it off the host as well
+  # (docs/guide/point-in-time-restore.md): a restore needs it when postgres-data's disk is gone.
+  postgres-wal-archive:
+  # The optional data-tier profiles' own state (design/46). Never created unless the profile runs.
+  etcd-1-data:
+  etcd-2-data:
+  etcd-3-data:
+  pg-a-data:
+  pg-b-data:
+  valkey-replica-data:
+  valkey-sentinel-1-data:
+  valkey-sentinel-2-data:
+  valkey-sentinel-3-data:
+  valkey-data:
+  registry-data:
+  # Config writes its content-addressed blobs here and Patch reads the same tree
+  # back, mounted read-only. A named volume rather than a bind mount keeps the
+  # deployment's only large mutable tree out of the repository checkout.
+  blobs:
+  # Recorded content: the replays and other blobs game servers upload at runtime. Patch
+  # owns this one outright — it is the only writer — which is why it is a volume of its
+  # own rather than a writable mount of `blobs`. Patch's image ships the directory owned
+  # by its own uid, so the first container to mount the empty volume gives it that
+  # ownership. See services/patch/README.md, "Recorded content".
+  # Every copy of patch must mount this same volume: recordings are files here, indexed in
+  # the shared database, so a copy with a volume of its own serves 404s for the others'
+  # recordings (it logs an error saying so; design/38-replica-audit.md).
+  recordings:
+  # The telemetry service's crash logs (profile `telemetry`, services/telemetry/README.md). Declared
+  # for everyone and used only when the profile is on: an unused named volume costs nothing and is
+  # never created. The service's image ships the directory owned by its own uid, so the first
+  # container to mount the empty volume gives it that ownership (as for `recordings`).
+  # Shared by every telemetry copy: a log downloads only from a copy that mounts the volume
+  # holding it. The volume-id file at its root identifies the volume; keep it.
+  telemetry-data:
+  # Prometheus's TSDB and Loki's chunks/index are named volumes for the
+  # same reason - mutable data that must survive a container recreate and must not
+  # be written into the checkout. Alloy's own state is small but also lives on a
+  # volume so a restart does not re-read every container log.
+  prometheus-data:
+  loki-data:
+  alloy-data:
+  # Alertmanager's silences and notification log, so a restart does not forget what was
+  # silenced or re-send what it already sent.
+  alertmanager-data:
+
+services:
+  # ---------------------------------------------------------------------------
+  # Infrastructure
+  # ---------------------------------------------------------------------------
+
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    # Tuned for a 3.8 GB host that also runs Jenkins and a game server. The
+    # defaults (128MB shared_buffers, 100 connections) are not wrong, but
+    # max_connections is the number COM-14 has to stay under across every
+    # service's pool, so it is set deliberately rather than left at the default.
+    #
+    # max_connections was 80, which the services' own pools at one copy each (82, plus the
+    # exporter and the superuser reserve) already exceeded on paper. ci/scripts/check-pg-budget.py
+    # now sums every pool against it on each pull request (design/46 §2). More copies than one need
+    # the pooler profile (`pooler`), not a larger number here.
+    #
+    # WAL archiving for point-in-time restore is off unless POSTGRES_ARCHIVE_MODE=on: each
+    # completed WAL segment is then copied to the postgres-wal-archive volume, and
+    # deploy/scripts/pitr.sh takes the base backups a restore starts from and prunes what no
+    # base backup needs (docs/guide/point-in-time-restore.md). Switching it on or off restarts
+    # Postgres. archive_timeout bounds how much committed work a lost disk can take with it
+    # when traffic is too light to fill a segment.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=192MB
+      - -c
+      - max_connections=${POSTGRES_MAX_CONNECTIONS:-100}
+      - -c
+      - archive_mode=${POSTGRES_ARCHIVE_MODE:-off}
+      - -c
+      - archive_command=test ! -f /var/lib/postgresql/wal-archive/%f && cp %p /var/lib/postgresql/wal-archive/%f
+      - -c
+      - archive_timeout=${POSTGRES_ARCHIVE_TIMEOUT:-3600}
+    environment:
+      POSTGRES_USER: ${POSTGRES_SUPERUSER:-otomo}
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?set it in deploy/.env, see deploy/.env.example}
+      POSTGRES_DB: postgres
+      POSTGRES_INITDB_ARGS: --data-checksums
+      # Read by deploy/postgres/init/01-provision.sh, which runs once, on the
+      # first start with an empty data directory, and by
+      # deploy/scripts/provision-upgrade.sh on a host whose data directory
+      # already exists. Passwords are passed in rather than written into the
+      # script so the script stays a tracked file.
+      AUTH_RW_PASSWORD: ${AUTH_RW_PASSWORD:?}
+      CONFIG_RW_PASSWORD: ${CONFIG_RW_PASSWORD:?}
+      SESSION_RW_PASSWORD: ${SESSION_RW_PASSWORD:?}
+      PATCH_RO_PASSWORD: ${PATCH_RO_PASSWORD:?}
+      # patch_rw owns patch, Patch's own database: the recording index.
+      PATCH_RW_PASSWORD: ${PATCH_RW_PASSWORD:?}
+      ADMIN_AUTH_RW_PASSWORD: ${ADMIN_AUTH_RW_PASSWORD:?}
+      ALLOCATOR_RW_PASSWORD: ${ALLOCATOR_RW_PASSWORD:?}
+      OPS_RW_PASSWORD: ${OPS_RW_PASSWORD:?}
+      ECONOMY_RW_PASSWORD: ${ECONOMY_RW_PASSWORD:?}
+      MATCHMAKER_RW_PASSWORD: ${MATCHMAKER_RW_PASSWORD:?}
+      # chat_rw owns chat, the message store and nothing else: membership and item ownership are
+      # answers its service asks for, never rows it keeps.
+      CHAT_RW_PASSWORD: ${CHAT_RW_PASSWORD:?}
+      # The postgres_exporter role is monitoring-only - pg_monitor and
+      # CONNECT on the `postgres` database, nothing else. Passed in like the rest
+      # so 01-provision.sh stays a tracked file with no password in it.
+      POSTGRES_EXPORTER_PASSWORD: ${POSTGRES_EXPORTER_PASSWORD:?}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - postgres-wal-archive:/var/lib/postgresql/wal-archive
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # The role and database are the ones 01-provision.sh creates, not the
+      # superuser and `postgres`, and that is the point: Postgres's entrypoint
+      # starts a *temporary* server to run /docker-entrypoint-initdb.d, and that
+      # server answers pg_isready on the socket before any of the provisioning has
+      # happened. Checking for the superuser would therefore report healthy in a
+      # window where auth_rw does not exist yet, and a service that started in it
+      # would fail its migration. Asking for what the services actually need means
+      # "healthy" and "provisioned" are the same moment.
+      #
+      # pg_isready needs no password: it sends a startup packet and reports
+      # *rejecting* on the error a missing role or database produces, which is
+      # enough here and is why no credential appears in this line.
+      test: ["CMD-SHELL", "pg_isready -U auth_rw -d auth"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    logging: *logging
+    networks: [otomo-net]
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    restart: unless-stopped
+    # The password is in the mounted config file, not on this command line. An
+    # argument would be readable from `ps` by any local user, which is strictly
+    # worse than `docker inspect`, which needs daemon access.
+    command: ["valkey-server", "/etc/valkey/valkey.conf"]
+    volumes:
+      - valkey-data:/data
+      - ./valkey/valkey.conf:/etc/valkey/valkey.conf:ro
+    healthcheck:
+      # NOAUTH is not healthy: it means the password in the config file did not
+      # take effect, which would leave the cache open to anything on otomo-net.
+      test:
+        - CMD-SHELL
+        - "valkey-cli --no-auth-warning -a \"$$(awk '/^requirepass/{print $$2}' /etc/valkey/valkey.conf)\" ping | grep -q PONG"
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+    logging: *logging
+    networks: [otomo-net]
+
+  # ---------------------------------------------------------------------------
+  # Optional data-tier profiles (design/46-data-and-infrastructure-scale-out.md). None of them
+  # starts unless COMPOSE_PROFILES names it, and none changes a service until deploy/.env points
+  # the services at it (OTOMO_PG_ADDR, OTOMO_PG_DIRECT_ADDR, OTOMO_PG_READ_ADDR, OTOMO_VALKEY_ADDR,
+  # OTOMO_VALKEY_MASTER_SET). Unset, those render every address exactly as before.
+  #
+  #   pooler       PgBouncer in transaction mode, for running services as several copies
+  #                (docs/guide/connection-pooler.md)
+  #   postgres-ha  Patroni with etcd: a primary and a streaming replica that takes over
+  #                automatically, behind HAProxy (docs/guide/postgres-high-availability.md)
+  #   valkey-ha    a Valkey replica and three Sentinels that promote it automatically
+  #                (docs/guide/valkey-high-availability.md)
+  # ---------------------------------------------------------------------------
+
+  # Creates pgbouncer_auth and the lookup function PgBouncer authenticates through, once per
+  # `up`. Its own container for the reason telemetry-provision is: the postgres container's
+  # environment stays the same on hosts that never turn the pooler on.
+  pgbouncer-provision:
+    image: postgres:17
+    profiles: [pooler]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint: ["sh", "/provision-pgbouncer.sh"]
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_SUPERUSER:-otomo}
+      PGPASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?set it in deploy/.env, see deploy/.env.example}
+      # Empty on a host that has not run generate-secrets.sh with the profile on; the script
+      # refuses an empty value by name.
+      PGBOUNCER_AUTH_PASSWORD: ${PGBOUNCER_AUTH_PASSWORD:-}
+    volumes:
+      - ./postgres/provision-pgbouncer.sh:/provision-pgbouncer.sh:ro
+    logging: *logging
+    networks: [otomo-net]
+
+  # The services reach it as pgbouncer:6432 once deploy/.env sets OTOMO_PG_ADDR=pgbouncer:6432.
+  # Migrations, Patch's release listener and Session's index reconciler keep going straight to
+  # Postgres (OTOMO_PG_DIRECT_ADDR), because each needs a server session of its own.
+  pgbouncer:
+    image: edoburu/pgbouncer:v1.25.2-p0
+    profiles: [pooler]
+    restart: unless-stopped
+    depends_on:
+      pgbouncer-provision:
+        condition: service_completed_successfully
+    # The image's own entrypoint writes a config from variables; this one renders the tracked
+    # file instead, and writes the one password it needs to a file only this container sees.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -eu
+        mkdir -p /tmp/pgbouncer
+        upstream=$${PGBOUNCER_UPSTREAM:-postgres:5432}
+        sed -e "s|__UPSTREAM_HOST__|$${upstream%:*}|" -e "s|__UPSTREAM_PORT__|$${upstream##*:}|" \
+          /etc/pgbouncer/pgbouncer.ini.template > /tmp/pgbouncer/pgbouncer.ini
+        printf '"pgbouncer_auth" "%s"\n' "$$PGBOUNCER_AUTH_PASSWORD" > /tmp/pgbouncer/userlist.txt
+        chmod 600 /tmp/pgbouncer/userlist.txt
+        exec pgbouncer /tmp/pgbouncer/pgbouncer.ini
+    environment:
+      PGBOUNCER_AUTH_PASSWORD: ${PGBOUNCER_AUTH_PASSWORD:-}
+      PGBOUNCER_UPSTREAM: ${PGBOUNCER_UPSTREAM:-postgres:5432}
+    volumes:
+      - ./pgbouncer/pgbouncer.ini:/etc/pgbouncer/pgbouncer.ini.template:ro
+    mem_limit: 64m
+    logging: *logging
+    networks: [otomo-net]
+
+  # Three etcd members hold the Patroni cluster's leader key. Three, not two: a majority must
+  # survive the loss of one zone, so in a real two-zone deployment the third member runs in a
+  # third place (a small VM elsewhere), and here all three share the host.
+  etcd-1: &etcd
+    image: quay.io/coreos/etcd:v3.5.21
+    profiles: [postgres-ha]
+    restart: unless-stopped
+    command:
+      - etcd
+      - --name=etcd-1
+      - --data-dir=/etcd-data
+      - --listen-client-urls=http://0.0.0.0:2379
+      - --advertise-client-urls=http://etcd-1:2379
+      - --listen-peer-urls=http://0.0.0.0:2380
+      - --initial-advertise-peer-urls=http://etcd-1:2380
+      - --initial-cluster=etcd-1=http://etcd-1:2380,etcd-2=http://etcd-2:2380,etcd-3=http://etcd-3:2380
+      - --initial-cluster-state=new
+      - --initial-cluster-token=otomo-patroni
+    volumes:
+      - etcd-1-data:/etcd-data
+    mem_limit: 128m
+    logging: *logging
+    networks: [otomo-net]
+  etcd-2:
+    <<: *etcd
+    command:
+      - etcd
+      - --name=etcd-2
+      - --data-dir=/etcd-data
+      - --listen-client-urls=http://0.0.0.0:2379
+      - --advertise-client-urls=http://etcd-2:2379
+      - --listen-peer-urls=http://0.0.0.0:2380
+      - --initial-advertise-peer-urls=http://etcd-2:2380
+      - --initial-cluster=etcd-1=http://etcd-1:2380,etcd-2=http://etcd-2:2380,etcd-3=http://etcd-3:2380
+      - --initial-cluster-state=new
+      - --initial-cluster-token=otomo-patroni
+    volumes:
+      - etcd-2-data:/etcd-data
+  etcd-3:
+    <<: *etcd
+    command:
+      - etcd
+      - --name=etcd-3
+      - --data-dir=/etcd-data
+      - --listen-client-urls=http://0.0.0.0:2379
+      - --advertise-client-urls=http://etcd-3:2379
+      - --listen-peer-urls=http://0.0.0.0:2380
+      - --initial-advertise-peer-urls=http://etcd-3:2380
+      - --initial-cluster=etcd-1=http://etcd-1:2380,etcd-2=http://etcd-2:2380,etcd-3=http://etcd-3:2380
+      - --initial-cluster-state=new
+      - --initial-cluster-token=otomo-patroni
+    volumes:
+      - etcd-3-data:/etcd-data
+
+  # Two Postgres nodes under Patroni: whichever holds the leader key in etcd is the primary, the
+  # other streams from it and is promoted when the primary stops renewing the key (30 s ttl).
+  # pg-a and pg-b stand for zone A and zone B; on one host they share it.
+  pg-a: &patroni
+    image: ${OTOMO_IMAGE_POSTGRES_HA:-127.0.0.1:5000/otomo-postgres-ha:${OTOMO_POSTGRES_HA_TAG:-dev}}
+    build:
+      context: ./postgres-ha
+    profiles: [postgres-ha]
+    restart: unless-stopped
+    depends_on: [etcd-1, etcd-2, etcd-3]
+    environment: &patroni-env
+      PATRONI_NAME: pg-a
+      PATRONI_RESTAPI_CONNECT_ADDRESS: pg-a:8008
+      PATRONI_POSTGRESQL_CONNECT_ADDRESS: pg-a:5432
+      PATRONI_SUPERUSER_USERNAME: ${POSTGRES_SUPERUSER:-otomo}
+      PATRONI_SUPERUSER_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?}
+      PATRONI_REPLICATION_USERNAME: replicator
+      PATRONI_REPLICATION_PASSWORD: ${POSTGRES_REPLICATION_PASSWORD:-}
+      PATRONI_REWIND_USERNAME: rewinder
+      PATRONI_REWIND_PASSWORD: ${POSTGRES_REPLICATION_PASSWORD:-}
+      # Read by post-bootstrap.sh -> 01-provision.sh on the node that creates the cluster.
+      AUTH_RW_PASSWORD: ${AUTH_RW_PASSWORD:?}
+      CONFIG_RW_PASSWORD: ${CONFIG_RW_PASSWORD:?}
+      SESSION_RW_PASSWORD: ${SESSION_RW_PASSWORD:?}
+      PATCH_RO_PASSWORD: ${PATCH_RO_PASSWORD:?}
+      PATCH_RW_PASSWORD: ${PATCH_RW_PASSWORD:?}
+      ADMIN_AUTH_RW_PASSWORD: ${ADMIN_AUTH_RW_PASSWORD:?}
+      ALLOCATOR_RW_PASSWORD: ${ALLOCATOR_RW_PASSWORD:?}
+      OPS_RW_PASSWORD: ${OPS_RW_PASSWORD:?}
+      ECONOMY_RW_PASSWORD: ${ECONOMY_RW_PASSWORD:?}
+      MATCHMAKER_RW_PASSWORD: ${MATCHMAKER_RW_PASSWORD:?}
+      CHAT_RW_PASSWORD: ${CHAT_RW_PASSWORD:?}
+      POSTGRES_EXPORTER_PASSWORD: ${POSTGRES_EXPORTER_PASSWORD:?}
+    volumes:
+      - pg-a-data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    logging: *logging
+    networks: [otomo-net]
+  pg-b:
+    <<: *patroni
+    environment:
+      <<: *patroni-env
+      PATRONI_NAME: pg-b
+      PATRONI_RESTAPI_CONNECT_ADDRESS: pg-b:8008
+      PATRONI_POSTGRESQL_CONNECT_ADDRESS: pg-b:5432
+    volumes:
+      - pg-b-data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+
+  # pg-haproxy:5432 is the primary, pg-haproxy:5433 a replica, whichever node each is now.
+  pg-haproxy:
+    image: haproxy:3.0.19-alpine
+    profiles: [postgres-ha]
+    restart: unless-stopped
+    depends_on: [pg-a, pg-b]
+    volumes:
+      - ./postgres-ha/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    mem_limit: 64m
+    logging: *logging
+    networks: [otomo-net]
+
+  # A second Valkey server replicating `valkey`, and three Sentinels that agree (two of three)
+  # when the primary is down and promote the replica. The services follow through the Sentinels
+  # once OTOMO_VALKEY_ADDR=valkey-sentinel:26379 and OTOMO_VALKEY_MASTER_SET=otomo are set: all
+  # three answer to that one name, and the client asks them which server is the primary now.
+  valkey-replica:
+    image: valkey/valkey:8-alpine
+    profiles: [valkey-ha]
+    restart: unless-stopped
+    depends_on:
+      valkey:
+        condition: service_healthy
+    command: ["valkey-server", "/etc/valkey/valkey.conf", "--replicaof", "valkey", "6379", "--replica-announce-ip", "valkey-replica"]
+    volumes:
+      - valkey-replica-data:/data
+      - ./valkey/valkey.conf:/etc/valkey/valkey.conf:ro
+    logging: *logging
+    networks: [otomo-net]
+  valkey-sentinel-1: &sentinel
+    image: valkey/valkey:8-alpine
+    profiles: [valkey-ha]
+    restart: unless-stopped
+    depends_on:
+      valkey:
+        condition: service_healthy
+    entrypoint: ["sh", "/sentinel-entrypoint.sh"]
+    environment:
+      SENTINEL_ANNOUNCE_HOST: valkey-sentinel-1
+    volumes:
+      - valkey-sentinel-1-data:/data
+      - ./valkey/valkey.conf:/etc/valkey/valkey.conf:ro
+      - ./valkey/sentinel-entrypoint.sh:/sentinel-entrypoint.sh:ro
+    mem_limit: 32m
+    logging: *logging
+    networks:
+      otomo-net:
+        aliases: [valkey-sentinel]
+  valkey-sentinel-2:
+    <<: *sentinel
+    environment:
+      SENTINEL_ANNOUNCE_HOST: valkey-sentinel-2
+    volumes:
+      - valkey-sentinel-2-data:/data
+      - ./valkey/valkey.conf:/etc/valkey/valkey.conf:ro
+      - ./valkey/sentinel-entrypoint.sh:/sentinel-entrypoint.sh:ro
+  valkey-sentinel-3:
+    <<: *sentinel
+    environment:
+      SENTINEL_ANNOUNCE_HOST: valkey-sentinel-3
+    volumes:
+      - valkey-sentinel-3-data:/data
+      - ./valkey/valkey.conf:/etc/valkey/valkey.conf:ro
+      - ./valkey/sentinel-entrypoint.sh:/sentinel-entrypoint.sh:ro
+
+  registry:
+    # Distribution 3. It is the release store COM-7 calls for: Jenkins pushes a
+    # tag per git SHA, and the compose file pulls that tag back. Loopback-bound,
+    # so it is not an open registry. Images are addressed as
+    # 127.0.0.1:5000/... from the host's own daemon, which trusts 127.0.0.0/8 by
+    # default; a hostname like registry:5000 would need an insecure-registries
+    # entry because Docker only exempts loopback from TLS. When NET-1 puts a
+    # second VM behind this, that is the change to make.
+    image: registry:3
+    restart: unless-stopped
+    environment:
+      # Off by default in the image. Turned on so a bad tag can be removed
+      # deliberately; nothing prunes automatically.
+      REGISTRY_STORAGE_DELETE_ENABLED: "true"
+    volumes:
+      - registry-data:/var/lib/registry
+    ports:
+      - "127.0.0.1:5000:5000"
+    # No healthcheck: the image is a static binary with no shell and no wget, and
+    # /v2/ is already the cheapest probe from outside. deploy/scripts/up.sh checks
+    # it there.
+    logging: *logging
+    networks: [otomo-net]
+
+  # ---------------------------------------------------------------------------
+  # Observability
+  # ---------------------------------------------------------------------------
+  #
+  # The Dashboard is a thin query layer; these are the stores and collectors it
+  # reads (design/01-dashboard.md §2). None of them publishes a port, which is what
+  # keeps them off the internet and is why the README reaches them over an SSH
+  # tunnel when debugging. They are ordinary services rather than a Compose
+  # profile so `docker compose up` brings the whole M1 stack up, dashboard and
+  # observability together.
+
+  prometheus:
+    image: prom/prometheus:v3.15.0
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      # 7d / 2GB are the DSH-A1 starting points; both are ceilings rather than
+      # reservations. Time wins normally, and the size cap is the guard for a
+      # metric-cardinality surprise that time alone would not catch.
+      - --storage.tsdb.retention.time=7d
+      - --storage.tsdb.retention.size=2GB
+      - --web.enable-lifecycle
+    environment:
+      OTOMO_ENVIRONMENT: ${OTOMO_ENVIRONMENT:?OTOMO_ENVIRONMENT is required, select a build profile}
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      # OP-1: the alert rules, mounted beside the config because rule_files in
+      # prometheus.yml names it by its path relative to that config.
+      - ./observability/alerts.yml:/etc/prometheus/alerts.yml:ro
+      # The SLO recording rules and burn-rate alerts, beside alerts.yml for the same reason.
+      - ./observability/slo.yml:/etc/prometheus/slo.yml:ro
+      # The optional services' scrape jobs this host switched on (scrape_config_files in
+      # prometheus.yml). A directory, not files, so a job added or removed reaches the container on a
+      # reload (POST /-/reload or SIGHUP) without recreating it.
+      - ./observability/scrape.d:/etc/prometheus/scrape.d:ro
+      - prometheus-data:/prometheus
+    deploy:
+      resources:
+        limits:
+          memory: 200M
+    logging: *logging
+    networks: [otomo-net]
+
+  # OP-1: delivers the alerts alerts.yml defines. Without a webhook file it starts on
+  # alertmanager.null.yml, which keeps alerts visible in its own page and sends nothing,
+  # so the stack runs the same before and after a channel is connected. Not published to
+  # the host; reach it by tunnel on :9093 (docs/guide/alerts.md).
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    restart: unless-stopped
+    environment:
+      # A burst of alerts slows it down instead of reaching the 40M container limit.
+      GOMEMLIMIT: 30MiB
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        f=/run/secrets/alertmanager/discord_webhook
+        if [ -s "$$f" ] && [ -r "$$f" ]; then
+          cfg=/etc/alertmanager/alertmanager.yml
+        else
+          cfg=/etc/alertmanager/alertmanager.null.yml
+          if [ -e "$$f" ] && [ ! -r "$$f" ]; then
+            echo "alertmanager: $$f exists but uid $$(id -u) cannot read it; alerts stay in the UI (chown it to that uid)"
+          else
+            echo "alertmanager: no discord_webhook file, alerts stay in the UI"
+          fi
+        fi
+        exec /bin/alertmanager --config.file="$$cfg" --storage.path=/alertmanager \
+          --web.listen-address=:9093 --cluster.listen-address=
+    volumes:
+      - ./observability/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ./observability/alertmanager.null.yml:/etc/alertmanager/alertmanager.null.yml:ro
+      - ./secrets/alertmanager:/run/secrets/alertmanager:ro
+      - alertmanager-data:/alertmanager
+    deploy:
+      resources:
+        limits:
+          memory: 40M
+    logging: *logging
+    networks: [otomo-net]
+
+  loki:
+    image: grafana/loki:3.7.8
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/loki.yml"]
+    volumes:
+      - ./observability/loki.yml:/etc/loki/loki.yml:ro
+      - loki-data:/loki
+    deploy:
+      resources:
+        limits:
+          memory: 150M
+    logging: *logging
+    networks: [otomo-net]
+
+  alloy:
+    image: grafana/alloy:v1.20.0
+    restart: unless-stopped
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    volumes:
+      - ./observability/config.alloy:/etc/alloy/config.alloy:ro
+      # Root-equivalent read access to the Docker API: this is what lets Alloy
+      # discover the project's containers and read their logs. It is accepted for
+      # M1 and explained in observability/config.alloy and design/01-dashboard.md
+      # §2.1, with NET-1 replacing it. Read-only the bind, but not the API.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy-data:/var/lib/alloy/data
+    environment:
+      # A soft heap target under the 100M limit below. Without it Go's collector lets the heap
+      # grow to about twice the live set (Alloy's peaks at about 68M), so the container sat at
+      # about 95M and the kernel reclaimed its page cache tens of thousands of times a day.
+      GOMEMLIMIT: ${ALLOY_GOMEMLIMIT:-80MiB}
+    deploy:
+      resources:
+        limits:
+          memory: 100M
+    logging: *logging
+    networks: [otomo-net]
+
+  node_exporter:
+    image: prom/node-exporter:v1.9.1
+    restart: unless-stopped
+    # Host CPU, memory, disk, network and filesystem. The three host trees are
+    # read-only and the rootfs is mounted under /host, which --path.rootfs tells
+    # the exporter to resolve /proc and /sys through.
+    command:
+      - --path.rootfs=/host
+      # The backup's status file (otomo_backup.prom) lives in /var/lib/otomo/textfile on
+      # the host, which the rootfs mount above already exposes. A missing directory is not an
+      # error for the exporter; the BackupMetricsMissing rule flags it.
+      - --collector.textfile.directory=/host/var/lib/otomo/textfile
+    pid: host
+    volumes:
+      - /:/host:ro,rslave
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+    deploy:
+      resources:
+        limits:
+          memory: 30M
+    logging: *logging
+    networks: [otomo-net]
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.52.1
+    restart: unless-stopped
+    # The usual cAdvisor host mounts, all read-only. --docker_only drops the raw
+    # cgroup walk (we only care about containers here), the longer housekeeping
+    # interval lowers its CPU, and --disable_metrics turns off the collectors the
+    # Dashboard does not query so its memory stays inside the limit below.
+    command:
+      - --docker_only=true
+      - --housekeeping_interval=15s
+      - --disable_metrics=advtcp,cpu_topology,disk,hugetlb,memory_numa,percpu,process,sched,tcp,udp
+    privileged: true
+    devices:
+      - /dev/kmsg:/dev/kmsg
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+    deploy:
+      resources:
+        limits:
+          memory: 80M
+    logging: *logging
+    networks: [otomo-net]
+
+  postgres_exporter:
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.17.1
+    restart: unless-stopped
+    environment:
+      # postgres_exporter is a monitoring role (pg_monitor, CONNECT on `postgres`
+      # only), not a service owner, so it is a role of its own rather than a
+      # reuse of the superuser. sslmode=disable because the connection stays on
+      # otomo-net and Postgres has no TLS listener.
+      DATA_SOURCE_NAME: postgresql://postgres_exporter:${POSTGRES_EXPORTER_PASSWORD:?}@${OTOMO_PG_DIRECT_ADDR:-postgres:5432}/postgres?sslmode=disable
+    deploy:
+      resources:
+        limits:
+          memory: 30M
+    logging: *logging
+    networks: [otomo-net]
+
+  # ---------------------------------------------------------------------------
+  # Services
+  # ---------------------------------------------------------------------------
+
+  # One shot, and a normal service rather than a profile so that a plain
+  # `compose up` leaves a fresh VM with a current schema. goose records applied
+  # versions, so re-running it on every deploy is a no-op rather than a risk.
+  # Exits 0 and stays exited: `compose ps` shows it as such, which is expected.
+  auth-migrate:
+    image: ${OTOMO_IMAGE_AUTH:-127.0.0.1:5000/otomo-auth:${OTOMO_AUTH_TAG:?OTOMO_AUTH_TAG is required in deploy/.env}}
+    build:
+      context: ../services/auth
+      additional_contexts:
+        gatepolicy: ../services/gatepolicy
+      args:
+        GIT_SHA: ${OTOMO_AUTH_TAG:?OTOMO_AUTH_TAG is required in deploy/.env}
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["migrate"]
+    environment:
+      AUTH_DATABASE_URL: postgres://auth_rw:${AUTH_RW_PASSWORD:?}@${OTOMO_PG_DIRECT_ADDR:-postgres:5432}/auth?sslmode=disable
+    logging: *logging
+    networks: [otomo-net]
+
+  auth:
+    image: ${OTOMO_IMAGE_AUTH:-127.0.0.1:5000/otomo-auth:${OTOMO_AUTH_TAG:?OTOMO_AUTH_TAG is required in deploy/.env}}
+    build:
+      context: ../services/auth
+      additional_contexts:
+        gatepolicy: ../services/gatepolicy
+      args:
+        GIT_SHA: ${OTOMO_AUTH_TAG:?OTOMO_AUTH_TAG is required in deploy/.env}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      auth-migrate:
+        condition: service_completed_successfully
+    environment:
+      AUTH_DATABASE_URL: postgres://auth_rw:${AUTH_RW_PASSWORD:?}@${OTOMO_PG_ADDR:-postgres:5432}/auth?sslmode=disable
+      AUTH_LISTEN_ADDR: ":8080"
+      AUTH_METRICS_ADDR: ":9090"
+      # A path, not a secret. This is the one service secret that cannot be an env
+      # var, and the design already assumes a mount
+      # (design/08-auth-skeleton-plan.md:95).
+      AUTH_SIGNING_KEY_PATH: /run/secrets/auth_signing_key.pem
+      # 32 random bytes, 0400, written once by `auth genkey` (up.sh) and never
+      # replaced: every device external_id is an HMAC under it, so a new pepper
+      # strands every device binding (design/07-auth-techspec.md).
+      AUTH_DEVICE_PEPPER_FILE: /run/secrets/device_pepper
+      # The player trust root: auth writes the JWKS here, atomically, before it
+      # reports ready and on SIGHUP. gateway and session read the same file from a
+      # read-only mount of the same directory (01-auth §5.2).
+      AUTH_JWKS_EXPORT_PATH: /run/secrets/jwks/player_jwks.json
+      AUTH_DB_MAX_CONNS: "8"
+      # Must equal the gateway's and session's player pairs exactly, which is why
+      # all three are written out here rather than left to identical defaults in
+      # different services; deploy/scripts/check-compose.sh fails on any drift.
+      AUTH_ISSUER: https://auth.otomo.internal
+      AUTH_AUDIENCE: otomo:player
+      # The dynamic ip_range of otomo-gateway, where only gateway copies (and auth's
+      # own) have addresses: the peers whose X-Forwarded-For names the client for the
+      # creation quota and the login audit (01-auth R25). Every player reaches auth
+      # through a gateway, so without this every player would share one creation
+      # budget. A range rather than one address so the gateway can run as several
+      # copies (design/38-replica-audit.md). check-compose.sh asserts the two match.
+      AUTH_TRUSTED_PROXIES: 172.31.252.128/25
+      # The ops gates (02-ops-gates R37, R59): one .env value for Gateway, Auth
+      # and Session, so the three enforcers cannot disagree. check-compose.sh asserts it.
+      GATE_SNAPSHOT_URL: http://ops:8081/internal/ops/snapshot
+      GATE_SERVICE_KEY_PATH: /run/secrets/service_keys/ops_auth.key
+      GATE_ENFORCE_CLIENT_VERSION: ${GATE_ENFORCE_CLIENT_VERSION:-off}
+      GATE_ENFORCE_MAINTENANCE: ${GATE_ENFORCE_MAINTENANCE:-off}
+      # Steam sign-in (design/21-sign-in-and-linking.md §3.1, §11). Off until both the
+      # app id and the publisher key are set: the key file is created empty by
+      # generate-secrets.sh and read from the secrets mount below, and an empty one makes
+      # /auth/steam answer 503 provider_not_configured with readiness unaffected. The
+      # identity string must be the one the game passes to GetAuthTicketForWebApi.
+      AUTH_STEAM_APP_ID: ${AUTH_STEAM_APP_ID:-}
+      AUTH_STEAM_WEBAPI_KEY_FILE: /run/secrets/auth_steam_webapi.key
+      AUTH_STEAM_IDENTITY: ${AUTH_STEAM_IDENTITY:-otomo-auth}
+      # The internal API (design/21 §9): Session reads a player's linked accounts
+      # for the staff player page with auth_session.key, on a listener of its own; the
+      # metrics listener :9090 has no authentication. Not published, reachable on otomo-net.
+      AUTH_INTERNAL_ADDR: ":8081"
+      AUTH_SESSION_KEY_FILE: /run/secrets/service_keys/auth_session.key
+      # Google sign-in (design/21 §3.2, §11). Off until the OAuth client id is set and the
+      # secret file holds the client secret (generate-secrets.sh creates it empty); off,
+      # /auth/google answers 503 provider_not_configured. The client id is not a secret.
+      AUTH_GOOGLE_CLIENT_ID: ${AUTH_GOOGLE_CLIENT_ID:-}
+      AUTH_GOOGLE_CLIENT_SECRET_FILE: /run/secrets/auth_google_client.secret
+      # Other OAuth 2.0 / OIDC providers (docs/guide/sign-in-providers.md). Off while the
+      # list is empty. Discord is wired as the worked example; another provider is the same
+      # block under another name (AUTH_OAUTH_<NAME>_*) here or in a compose override.
+      AUTH_OAUTH_PROVIDERS: ${AUTH_OAUTH_PROVIDERS:-}
+      AUTH_OAUTH_DISCORD_LABEL: Discord
+      AUTH_OAUTH_DISCORD_CLIENT_ID: ${AUTH_OAUTH_DISCORD_CLIENT_ID:-}
+      AUTH_OAUTH_DISCORD_CLIENT_SECRET_FILE: /run/secrets/auth_oauth_discord.secret
+      AUTH_OAUTH_DISCORD_TOKEN_URL: ${AUTH_OAUTH_DISCORD_TOKEN_URL:-https://discord.com/api/oauth2/token}
+      AUTH_OAUTH_DISCORD_USERINFO_URL: ${AUTH_OAUTH_DISCORD_USERINFO_URL:-https://discord.com/api/users/@me}
+      AUTH_OAUTH_DISCORD_REDIRECT_URIS: ${AUTH_OAUTH_DISCORD_REDIRECT_URIS:-}
+      AUTH_OAUTH_DISCORD_ALLOW_LOOPBACK: ${AUTH_OAUTH_DISCORD_ALLOW_LOOPBACK:-false}
+      # Epic Account Services is the generic OIDC provider by configuration alone; add
+      # `epic` to AUTH_OAUTH_PROVIDERS, set the client id and redirect, and put the client
+      # secret in deploy/secrets/auth_oauth_epic.secret. Epic takes the client only as
+      # HTTP Basic, hence TOKEN_AUTH=basic. Without the secret file it stays off.
+      AUTH_OAUTH_EPIC_LABEL: Epic Games
+      AUTH_OAUTH_EPIC_CLIENT_ID: ${AUTH_OAUTH_EPIC_CLIENT_ID:-}
+      AUTH_OAUTH_EPIC_CLIENT_SECRET_FILE: /run/secrets/auth_oauth_epic.secret
+      AUTH_OAUTH_EPIC_TOKEN_URL: ${AUTH_OAUTH_EPIC_TOKEN_URL:-https://api.epicgames.dev/epic/oauth/v2/token}
+      AUTH_OAUTH_EPIC_TOKEN_AUTH: basic
+      AUTH_OAUTH_EPIC_JWKS_URL: ${AUTH_OAUTH_EPIC_JWKS_URL:-https://api.epicgames.dev/epic/oauth/v2/.well-known/jwks.json}
+      AUTH_OAUTH_EPIC_ISSUERS: ${AUTH_OAUTH_EPIC_ISSUERS:-https://api.epicgames.dev/epic/oauth/v2}
+      AUTH_OAUTH_EPIC_REDIRECT_URIS: ${AUTH_OAUTH_EPIC_REDIRECT_URIS:-}
+      AUTH_OAUTH_EPIC_ALLOW_LOOPBACK: ${AUTH_OAUTH_EPIC_ALLOW_LOOPBACK:-false}
+      # Sign in with Apple (docs/guide/sign-in-providers.md). Off while the client id list
+      # is empty; there is no secret, the identity token is verified against Apple's keys.
+      AUTH_APPLE_CLIENT_IDS: ${AUTH_APPLE_CLIENT_IDS:-}
+      AUTH_APPLE_REQUIRE_NONCE: ${AUTH_APPLE_REQUIRE_NONCE:-true}
+      # Retention of the tables with player data (services/auth/README.md "Retention").
+      # 0 keeps the rows.
+      AUTH_RETENTION_REFRESH_TOKENS: ${AUTH_RETENTION_REFRESH_TOKENS:-168h}
+      AUTH_RETENTION_LOGIN_EVENTS: ${AUTH_RETENTION_LOGIN_EVENTS:-2160h}
+      AUTH_RETENTION_CREATE_BUDGET: ${AUTH_RETENTION_CREATE_BUDGET:-2h}
+    volumes:
+      # The directory, not the file, and deliberately writable. Two reasons, both
+      # learned from services/auth/auth.go:254:
+      #
+      # 1. `auth genkey` writes this file and then inserts the matching
+      #    signing_key row, and `auth serve` refuses to start when the file's key
+      #    has no active row (auth.go:133). So the key cannot be generated by
+      #    openssl on the host: it has to come from the binary, against this
+      #    database. That runs as a one-shot through this same service
+      #    definition (`compose run --rm auth genkey`), which needs the mount to
+      #    be writable.
+      # 2. Mounting the file itself would be worse than useless before it exists:
+      #    Docker creates a *directory* at a missing bind source, and genkey would
+      #    then fail against a path that looks correct in `compose config`.
+      #
+      # Read-only would be marginally tidier, and buys nothing here: this service
+      # is the one that legitimately holds the key.
+      - ./secrets:/run/secrets
+      # Already inside the mount above, and listed on its own so the one writable
+      # mount of the JWKS directory is explicit: auth writes it, every verifier
+      # mounts it read-only, and check-compose.sh asserts both.
+      - ./secrets/jwks:/run/secrets/jwks
+    # No healthcheck, and this is a limitation rather than an omission: the image
+    # is gcr.io/distroless/static-debian12:nonroot, which has no shell, no wget
+    # and no curl, so a Compose test has nothing to run. Readiness is polled from
+    # the host instead (/healthz, /readyz on the internal listener), which is
+    # what COM-8's deploy step does anyway.
+    logging: *logging
+    networks:
+      otomo-net: {}
+      # The gateway's link (see the network's comment): the alias is the name the
+      # gateway's GATEWAY_UPSTREAM_AUTH_URL uses, and it resolves on this network only.
+      otomo-gateway:
+        aliases: [auth-via-gateway]
+
+  # admin-auth is the staff identity provider: it signs staff tokens and publishes
+  # the JWKS every other service verifies them against. It follows the auth pattern
+  # exactly - one-shot migrate, then serve - because it has the same goose-managed
+  # schema. It is named with a hyphen so the service DNS name is `admin-auth`, which
+  # is what the staff verifiers and gateway_dev point at.
+  admin-auth-migrate:
+    image: ${OTOMO_IMAGE_ADMIN_AUTH:-127.0.0.1:5000/otomo-admin_auth:${OTOMO_ADMIN_AUTH_TAG:?OTOMO_ADMIN_AUTH_TAG is required in deploy/.env}}
+    build:
+      context: ../services/admin_auth
+      args:
+        GIT_SHA: ${OTOMO_ADMIN_AUTH_TAG:?OTOMO_ADMIN_AUTH_TAG is required in deploy/.env}
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["migrate"]
+    environment:
+      ADMIN_AUTH_DATABASE_URL: postgres://admin_auth_rw:${ADMIN_AUTH_RW_PASSWORD:?}@${OTOMO_PG_DIRECT_ADDR:-postgres:5432}/admin_auth
+    logging: *logging
+    networks: [otomo-net]
+
+  admin-auth:
+    image: ${OTOMO_IMAGE_ADMIN_AUTH:-127.0.0.1:5000/otomo-admin_auth:${OTOMO_ADMIN_AUTH_TAG:?OTOMO_ADMIN_AUTH_TAG is required in deploy/.env}}
+    build:
+      context: ../services/admin_auth
+      args:
+        GIT_SHA: ${OTOMO_ADMIN_AUTH_TAG:?OTOMO_ADMIN_AUTH_TAG is required in deploy/.env}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      admin-auth-migrate:
+        condition: service_completed_successfully
+    environment:
+      ADMIN_AUTH_LISTEN_ADDR: ":8080"
+      ADMIN_AUTH_METRICS_ADDR: ":9090"
+      ADMIN_AUTH_DATABASE_URL: postgres://admin_auth_rw:${ADMIN_AUTH_RW_PASSWORD:?}@${OTOMO_PG_ADDR:-postgres:5432}/admin_auth
+      ADMIN_AUTH_DB_MAX_CONNS: "8"
+      # Paths, not secrets: the key files are generated into the mounted directory
+      # by generate-secrets.sh. `serve` refuses to start without the
+      # signing key, which is why up.sh checks for it before this service starts.
+      ADMIN_AUTH_SIGNING_KEY_PATH: /run/secrets/admin_auth/signing_key.pem
+      ADMIN_AUTH_TOTP_KEY_PATH: /run/secrets/admin_auth/totp.key
+      # The TOTP key a rotation is retiring: still opens secrets sealed under it and verifies
+      # service-account hashes made under it. Empty, the default, outside a rotation
+      # (docs/guide/key-rotation.md).
+      ADMIN_AUTH_TOTP_KEY_PREVIOUS_PATH: ${ADMIN_AUTH_TOTP_KEY_PREVIOUS_PATH:-}
+      ADMIN_AUTH_ROOT_PASSWORD_FILE: /run/secrets/admin_auth/root_password
+      # Must equal every staff verifier's pair exactly, which is why the values
+      # are written out here rather than left to identical defaults in six
+      # services.
+      ADMIN_AUTH_ISSUER: https://admin-auth.otomo.internal
+      ADMIN_AUTH_AUDIENCE: otomo:staff
+      # The origin staff open the admin website at, which invite and password-reset links are built
+      # on. The default is the SSH tunnel (docs/guide/admin-website.md); a host that serves the admin
+      # plane elsewhere (a VPN or tailnet name) sets ADMIN_AUTH_PUBLIC_URL in .env so links work as sent.
+      ADMIN_AUTH_PUBLIC_URL: ${ADMIN_AUTH_PUBLIC_URL:-http://localhost:8090}
+      # Service accounts (docs/guide/agents.md). The exchange route is OFF until this is 1:
+      # deploy gateway_dev first (its scope gate), then admin-auth, then set it. The key lets
+      # the MCP service name the caller an exchange is for (same value as OTOMO_MCP_FORWARD_KEY).
+      ADMIN_AUTH_SERVICE_ACCOUNTS_ENABLED: ${ADMIN_AUTH_SERVICE_ACCOUNTS_ENABLED:-}
+      ADMIN_AUTH_TRUSTED_CLIENT_IP_KEY: ${OTOMO_MCP_FORWARD_KEY:-}
+    volumes:
+      # The directory, not a file, and deliberately writable, for the same reason
+      # auth's mount is (see auth above): genkey writes signing_key.pem here and
+      # refuses to overwrite an existing file. generate-secrets.sh owns creating
+      # the files; this mount only gives the binary a writable path.
+      - ./secrets/admin_auth:/run/secrets/admin_auth
+    logging: *logging
+    networks: [otomo-net]
+
+  # Session owns the player's social state: profiles and parties in Postgres,
+  # presence and the event stream in Valkey. It verifies player tokens against
+  # auth's JWKS and staff tokens against admin-auth's, and mints neither. It
+  # follows the auth pattern: one-shot migrate, then serve.
+  session-migrate:
+    image: ${OTOMO_IMAGE_SESSION:-127.0.0.1:5000/otomo-session:${OTOMO_SESSION_TAG:?OTOMO_SESSION_TAG is required in deploy/.env}}
+    build:
+      context: ../services/session
+      additional_contexts:
+        gatepolicy: ../services/gatepolicy
+      args:
+        GIT_SHA: ${OTOMO_SESSION_TAG:?OTOMO_SESSION_TAG is required in deploy/.env}
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["migrate"]
+    environment:
+      SESSION_DATABASE_URL: postgres://session_rw:${SESSION_RW_PASSWORD:?}@${OTOMO_PG_DIRECT_ADDR:-postgres:5432}/session?sslmode=disable
+    logging: *logging
+    networks: [otomo-net]
+
+  session:
+    image: ${OTOMO_IMAGE_SESSION:-127.0.0.1:5000/otomo-session:${OTOMO_SESSION_TAG:?OTOMO_SESSION_TAG is required in deploy/.env}}
+    build:
+      context: ../services/session
+      additional_contexts:
+        gatepolicy: ../services/gatepolicy
+      args:
+        GIT_SHA: ${OTOMO_SESSION_TAG:?OTOMO_SESSION_TAG is required in deploy/.env}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+      session-migrate:
+        condition: service_completed_successfully
+      # Started, not healthy: neither has a healthcheck (distroless), and Session
+      # starts without its issuers anyway - it rejects every token on a domain
+      # until that domain's keys arrive, with /readyz at 503 meanwhile.
+      auth:
+        condition: service_started
+      admin-auth:
+        condition: service_started
+    environment:
+      SESSION_LISTEN_ADDR: ":8080"
+      SESSION_METRICS_ADDR: ":9090"
+      SESSION_DATABASE_URL: postgres://session_rw:${SESSION_RW_PASSWORD:?}@${OTOMO_PG_ADDR:-postgres:5432}/session?sslmode=disable
+      # The extension-index reconciler's session-level lock and CREATE INDEX CONCURRENTLY need a
+      # server session of their own, so they bypass the pooler (design/46 §2). Equal to the URL
+      # above unless OTOMO_PG_ADDR points at the pooler.
+      SESSION_DATABASE_DIRECT_URL: postgres://session_rw:${SESSION_RW_PASSWORD:?}@${OTOMO_PG_DIRECT_ADDR:-postgres:5432}/session?sslmode=disable
+      SESSION_DB_MAX_CONNS: "8"
+      # The password is the one generate-secrets.sh renders into valkey.conf. It is
+      # 48 hex characters, so it needs no escaping inside the URL.
+      SESSION_VALKEY_URL: valkey://default:${VALKEY_PASSWORD:?}@${OTOMO_VALKEY_ADDR:-valkey:6379}/0${OTOMO_VALKEY_MASTER_SET:+?master_set=$OTOMO_VALKEY_MASTER_SET}
+      # The player pair must equal auth's AUTH_ISSUER/AUTH_AUDIENCE and the
+      # gateway's GATEWAY_PLAYER_* exactly; deploy/scripts/check-compose.sh fails
+      # the build if any of them drifts. The player keys come from the file auth
+      # exports, never over HTTP (01-auth §5.2); no *_PLAYER_JWKS_URL may be set here.
+      SESSION_PLAYER_JWKS_FILE: /run/secrets/jwks/player_jwks.json
+      SESSION_PLAYER_ISSUER: https://auth.otomo.internal
+      SESSION_PLAYER_AUDIENCE: otomo:player
+      SESSION_STAFF_JWKS_URL: http://admin-auth:8080/.well-known/jwks.json
+      SESSION_STAFF_ISSUER: https://admin-auth.otomo.internal
+      SESSION_STAFF_AUDIENCE: otomo:staff
+      # LB-1: session.rules from the live server manifest on Patch's
+      # internal listener (CF-3), with the D4 key Session presents there.
+      SESSION_PATCH_URL: http://patch:8081
+      SESSION_PATCH_KEY_PATH: /run/secrets/service_keys/patch_session.key
+      SESSION_RULES_CHANNEL: live
+      # LB-3: lobby launches ask the Allocator for a game server, with
+      # the D4 key Session presents there.
+      SESSION_ALLOCATOR_URL: http://allocator:8080
+      SESSION_ALLOCATOR_KEY_PATH: /run/secrets/service_keys/allocator_session.key
+      # A player's display slots: setting one asks economy for the item (its catalogue
+      # entry and whether the player holds it) with the D4 key Session presents there.
+      SESSION_ECONOMY_URL: http://economy:8081
+      SESSION_ECONOMY_KEY_PATH: /run/secrets/service_keys/economy_session.key
+      # Auth's internal API for the staff player page's linked accounts (design/21 §9). If
+      # Auth cannot be asked within the timeout the page shows them as unavailable.
+      SESSION_AUTH_URL: http://auth:8081
+      SESSION_AUTH_KEY_PATH: /run/secrets/service_keys/auth_session.key
+      # Export and erasure (design/41): Session asks every service that holds player data on
+      # its subject routes. Auth, the economy and Patch are reached with the URLs and keys
+      # above; chat, the Matchmaker and telemetry with these. A key file that does not exist
+      # (a host upgraded before generate-secrets.sh made it) leaves that service out, and
+      # every request's audit then says it was not asked. Telemetry is an optional profile:
+      # without it the URL does not resolve and its step fails until it is retried, so leave
+      # SESSION_PRIVACY_TELEMETRY_URL empty in .env on a host that does not run it.
+      # Chat and the Matchmaker are optional profiles too: on a host without one, set its URL
+      # to empty in .env (SESSION_PRIVACY_CHAT_URL=) and data requests skip it as not
+      # configured instead of failing (docs/architecture/optional-services.md).
+      SESSION_PRIVACY_CHAT_URL: ${SESSION_PRIVACY_CHAT_URL-http://chat:8081}
+      SESSION_PRIVACY_CHAT_KEY_PATH: /run/secrets/service_keys/chat_session.key
+      SESSION_PRIVACY_MATCHMAKER_URL: ${SESSION_PRIVACY_MATCHMAKER_URL-http://matchmaker:8081}
+      SESSION_PRIVACY_MATCHMAKER_KEY_PATH: /run/secrets/service_keys/matchmaker_session.key
+      SESSION_PRIVACY_TELEMETRY_URL: ${SESSION_PRIVACY_TELEMETRY_URL:-}
+      SESSION_PRIVACY_TELEMETRY_KEY_PATH: /run/secrets/service_keys/telemetry_session.key
+      # A player's erasure waits SESSION_DATA_ERASE_COOLDOWN (72h), and an export
+      # SESSION_DATA_EXPORT_COOLDOWN (24h); either can be cancelled until
+      # then; SESSION_AGE_TRUST_CLIENT (false) lets the client set any age state.
+      SESSION_DATA_ERASE_COOLDOWN: ${SESSION_DATA_ERASE_COOLDOWN:-72h}
+      SESSION_DATA_EXPORT_COOLDOWN: ${SESSION_DATA_EXPORT_COOLDOWN:-24h}
+      SESSION_AGE_TRUST_CLIENT: ${SESSION_AGE_TRUST_CLIENT:-false}
+      # LB-4: the Allocator's end-of-match callback, on a listener of its
+      # own (ALLOCATOR_SESSION_URL is http://session:8081), with the D4 key the
+      # Allocator presents there. No gateway points at this port.
+      SESSION_INTERNAL_ADDR: ":8081"
+      SESSION_CALLBACK_KEY_PATH: /run/secrets/service_keys/session_allocator.key
+      # The key the Matchmaker presents on its own routes on the same
+      # listener (party read, roster, state change, match events).
+      SESSION_MATCHMAKER_KEY_PATH: /run/secrets/service_keys/session_matchmaker.key
+      # The key chat presents to read a party's roster, which is how a party channel's
+      # audience is answered rather than stored. Chat is admitted on that one read: the
+      # party read, the state change and the match events stay the Matchmaker's.
+      SESSION_CHAT_KEY_PATH: /run/secrets/service_keys/session_chat.key
+      # The key the economy presents to ask whether a player exists before it records a reward
+      # for them (GET /internal/session/players/{player_id}), admitted on that one route.
+      # Not SESSION_ECONOMY_KEY_PATH above, which is the key Session presents TO economy.
+      SESSION_ECONOMY_CALLER_KEY_PATH: /run/secrets/service_keys/session_economy.key
+      # SE-8: player requests on another content release than the live
+      # one answer 409 release_outdated. Set to "true" once the SDK sends
+      # X-Otomo-Release; until then a request without it is let through.
+      SESSION_REQUIRE_RELEASE_HEADER: "false"
+      # The ops gates (02-ops-gates R38, R59).
+      GATE_SNAPSHOT_URL: http://ops:8081/internal/ops/snapshot
+      GATE_SERVICE_KEY_PATH: /run/secrets/service_keys/ops_session.key
+      GATE_ENFORCE_CLIENT_VERSION: ${GATE_ENFORCE_CLIENT_VERSION:-off}
+      GATE_ENFORCE_MAINTENANCE: ${GATE_ENFORCE_MAINTENANCE:-off}
+    volumes:
+      - ./secrets/service_keys:/run/secrets/service_keys:ro
+      - ./secrets/jwks:/run/secrets/jwks:ro
+    # No healthcheck and no published port, as for auth: distroless, and reached
+    # only through the gateways (:8080) and, for the Allocator, on otomo-net (:8081).
+    logging: *logging
+    networks: [otomo-net]
+
+  # The Allocator owns the game-server pool and allocations and signs
+  # join tickets. It is internal-only: no published port and no route on either
+  # gateway, so its :8080 is reachable from otomo-net alone. Callers authenticate
+  # with per-role service keys (design/14-launch-handoff.md §4.1), mounted read-only
+  # from deploy/secrets/service_keys/. Same pattern as auth: migrate, then serve.
+  allocator-migrate:
+    image: ${OTOMO_IMAGE_ALLOCATOR:-127.0.0.1:5000/otomo-allocator:${OTOMO_ALLOCATOR_TAG:?OTOMO_ALLOCATOR_TAG is required in deploy/.env}}
+    profiles: [allocator]
+    build:
+      context: ../services/allocator
+      args:
+        GIT_SHA: ${OTOMO_ALLOCATOR_TAG:?OTOMO_ALLOCATOR_TAG is required in deploy/.env}
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["migrate"]
+    environment:
+      ALLOCATOR_DATABASE_URL: postgres://allocator_rw:${ALLOCATOR_RW_PASSWORD:?}@${OTOMO_PG_DIRECT_ADDR:-postgres:5432}/allocator?sslmode=disable
+    logging: *logging
+    networks: [otomo-net]
+
+  allocator:
+    image: ${OTOMO_IMAGE_ALLOCATOR:-127.0.0.1:5000/otomo-allocator:${OTOMO_ALLOCATOR_TAG:?OTOMO_ALLOCATOR_TAG is required in deploy/.env}}
+    profiles: [allocator]
+    build:
+      context: ../services/allocator
+      args:
+        GIT_SHA: ${OTOMO_ALLOCATOR_TAG:?OTOMO_ALLOCATOR_TAG is required in deploy/.env}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      allocator-migrate:
+        condition: service_completed_successfully
+    environment:
+      ALLOCATOR_LISTEN_ADDR: ":8080"
+      ALLOCATOR_METRICS_ADDR: ":9090"
+      ALLOCATOR_DATABASE_URL: postgres://allocator_rw:${ALLOCATOR_RW_PASSWORD:?}@${OTOMO_PG_ADDR:-postgres:5432}/allocator?sslmode=disable
+      ALLOCATOR_DB_MAX_CONNS: "8"
+      ALLOCATOR_SESSION_KEY_PATH: /run/secrets/service_keys/allocator_session.key
+      ALLOCATOR_GAMESERVER_KEY_PATH: /run/secrets/service_keys/allocator_gameserver.key
+      ALLOCATOR_CALLBACK_KEY_PATH: /run/secrets/service_keys/session_allocator.key
+      # The Gameplay Proxy reads the pool (GET /internal/servers) with this key.
+      ALLOCATOR_PROXY_KEY_PATH: /run/secrets/service_keys/allocator_proxy.key
+      # The Matchmaker holds a server for a whole match (POST /internal/matches) and
+      # hands it back (DELETE /internal/allocations/{id}) with this key.
+      ALLOCATOR_MATCHMAKER_KEY_PATH: /run/secrets/service_keys/allocator_matchmaker.key
+      # The staff Dashboard reads each game server reported release state
+      # (GET /internal/servers/status) with this key.
+      ALLOCATOR_DASHBOARD_KEY_PATH: /run/secrets/service_keys/allocator_dashboard.key
+      # Patch asks who hosted a peer-hosted match (GET /internal/matches/{id}/host) before it
+      # accepts the host's replay upload. Optional: without the file the route answers 401.
+      ALLOCATOR_PATCH_KEY_PATH: /run/secrets/service_keys/allocator_patch.key
+      ALLOCATOR_SESSION_URL: http://session:8081
+      # A match allocation's end goes to the Matchmaker's internal listener instead of
+      # Session (03-matchmaker §7.5), with the key the Matchmaker accepts from the
+      # Allocator. It is a different file from Session's callback key.
+      ALLOCATOR_MATCHMAKER_URL: http://matchmaker:8081
+      ALLOCATOR_MATCHMAKER_CALLBACK_KEY_PATH: /run/secrets/service_keys/matchmaker_allocator.key
+      # What clients are told to connect to: the Gameplay Proxy's public name and
+      # UDP port, never a game server's own address (decision D3).
+      ALLOCATOR_PUBLIC_ADDRESS: ${ALLOCATOR_PUBLIC_ADDRESS:-${OTOMO_PUBLIC_HOST:?OTOMO_PUBLIC_HOST is required, select a build profile}}
+      ALLOCATOR_PUBLIC_PORT: ${GAMEPLAY_PROXY_PORT:-27000}
+      # The region stamped on every connection descriptor (design/22 §2.2). One VM is
+      # one region, so the default is what a single-host deployment wants; a second
+      # region is a second deployment with its own value.
+      ALLOCATOR_REGION: ${ALLOCATOR_REGION:-default}
+      # Peer-hosted matches (design 31, docs/p2p-wire-contract.md). Off unless deploy/.env
+      # turns it on together with the proxy's PROXY_RELAY_ENABLED below.
+      ALLOCATOR_P2P_ENABLED: ${P2P_ENABLED:-false}
+      ALLOCATOR_P2P_ALLOW_UNPROFILED: ${ALLOCATOR_P2P_ALLOW_UNPROFILED:-false}
+      # How long an ended allocation, and the player ids in it, is kept once its owner has
+      # been told (design/41 §6). 0 keeps them.
+      ALLOCATOR_RETENTION_ENDED_ALLOCATIONS: ${ALLOCATOR_RETENTION_ENDED_ALLOCATIONS:-2160h}
+      # The join-ticket signing key. Generated once by up.sh through
+      # `allocator genkey`, which refuses to overwrite it; the kid is its JWK
+      # thumbprint, so no database row goes with it.
+      ALLOCATOR_SIGNING_KEY_PATH: /run/secrets/allocator/signing_key.pem
+      # A second key the JWKS publishes but nothing is signed with: set only while a
+      # rotation overlaps (docs/guide/key-rotation.md). Empty publishes the signing key alone.
+      ALLOCATOR_OVERLAP_KEY_PATH: ${ALLOCATOR_OVERLAP_KEY_PATH:-}
+    volumes:
+      - ./secrets/service_keys:/run/secrets/service_keys:ro
+      # Writable for the same reason as auth's: genkey runs through this service
+      # definition and writes the key as the container's uid.
+      - ./secrets/allocator:/run/secrets/allocator
+    # No healthcheck (distroless); up.sh polls /readyz on :9090 from otomo-net.
+    logging: *logging
+    networks: [otomo-net]
+
+  # The ops gate service (design/25-ops-gates.md): maintenance state and the
+  # cached update gate, served to the enforcers as one snapshot on its internal
+  # listener (:8081) behind per-caller service keys. Internal-only: no published
+  # port, otomo-net only (R3, R61). The snapshot is served to the enforcers; the
+  # admin API on the same listener is reached through gateway_dev's
+  # /api/admin/ops/ route, which is the only route to this service. Same pattern
+  # as session: migrate, then serve.
+  ops-migrate:
+    image: ${OTOMO_IMAGE_OPS:-127.0.0.1:5000/otomo-ops:${OTOMO_OPS_TAG:?OTOMO_OPS_TAG is required in deploy/.env}}
+    build:
+      context: ../services/ops
+      additional_contexts:
+        gatepolicy: ../services/gatepolicy
+      args:
+        GIT_SHA: ${OTOMO_OPS_TAG:?OTOMO_OPS_TAG is required in deploy/.env}
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["migrate"]
+    environment:
+      OPS_DATABASE_URL: postgres://ops_rw:${OPS_RW_PASSWORD:?}@${OTOMO_PG_DIRECT_ADDR:-postgres:5432}/ops?sslmode=disable
+    volumes:
+      - ./secrets/service_keys:/run/secrets/service_keys:ro
+    logging: *logging
+    networks: [otomo-net]
+
+  ops:
+    image: ${OTOMO_IMAGE_OPS:-127.0.0.1:5000/otomo-ops:${OTOMO_OPS_TAG:?OTOMO_OPS_TAG is required in deploy/.env}}
+    build:
+      context: ../services/ops
+      additional_contexts:
+        gatepolicy: ../services/gatepolicy
+      args:
+        GIT_SHA: ${OTOMO_OPS_TAG:?OTOMO_OPS_TAG is required in deploy/.env}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ops-migrate:
+        condition: service_completed_successfully
+    environment:
+      OPS_LISTEN_ADDR: ":8080"
+      OPS_INTERNAL_ADDR: ":8081"
+      OPS_METRICS_ADDR: ":9090"
+      OPS_DATABASE_URL: postgres://ops_rw:${OPS_RW_PASSWORD:?}@${OTOMO_PG_ADDR:-postgres:5432}/ops?sslmode=disable
+      OPS_DB_MAX_CONNS: "4"
+      # One key per enforcer that reads the snapshot (R4, R62). The staff JWKS is not
+      # set until the route that uses it lands (decision G7).
+      # OPS_GAME_SERVER_SNAPSHOT=1 in deploy/.env also admits a game's own backend that
+      # enforces the gates for its clients (role game_server), with the key file
+      # secrets/service_keys/ops_game_server.key. Unset, the role is not configured.
+      OPS_SERVICE_KEY_PATHS: gateway=/run/secrets/service_keys/ops_gateway.key,auth=/run/secrets/service_keys/ops_auth.key,session=/run/secrets/service_keys/ops_session.key${OPS_GAME_SERVER_SNAPSHOT:+,game_server=/run/secrets/service_keys/ops_game_server.key}
+      # The admin API's own key set (OG-2, OG-10): one key per staff role, because
+      # a key's role is the bar its holder may act at. The holder is gateway_dev,
+      # which presents the key for the role the caller's staff token proved; no
+      # browser ever holds one. The three files are named identically on the edge
+      # (GATEWAY_DEV_OPS_ADMIN_KEY_PATHS below) and check-compose.sh fails if the
+      # two lists drift. Leave it unset to keep the routes registered but admitting
+      # nobody - the snapshot keeps serving either way.
+      OPS_ADMIN_KEY_PATHS: viewer=/run/secrets/service_keys/ops_admin_viewer.key,live_ops=/run/secrets/service_keys/ops_admin_live_ops.key,admin=/run/secrets/service_keys/ops_admin_admin.key
+      # The update reconciler: each channel's policy, read from Patch's
+      # internal listener. Ops does not depend on Patch: it starts without it and keeps
+      # the last good policy through an outage (§15).
+      OPS_PATCH_URL: http://patch:8081
+      OPS_PATCH_KEY_PATH: /run/secrets/service_keys/patch_ops.key
+    volumes:
+      - ./secrets/service_keys:/run/secrets/service_keys:ro
+    # No healthcheck (distroless) and no published port; up.sh polls /readyz on
+    # :9090 from otomo-net.
+    logging: *logging
+    networks: [otomo-net]
+
+  # The matchmaker (design/19-milestone-2-plan.md): the durable queue of
+  # waiting parties in its own database, ordered by a Valkey index it rebuilds from
+  # Postgres at every start. Internal-only until the client match API: no
+  # published port and no gateway route, and its internal listener on :8081 takes two
+  # service keys from two different callers — the Allocator registers a match, a game
+  # server reports that it ended (T1). Same pattern as ops: migrate, then serve.
+  matchmaker-migrate:
+    image: ${OTOMO_IMAGE_MATCHMAKER:-127.0.0.1:5000/otomo-matchmaker:${OTOMO_MATCHMAKER_TAG:?OTOMO_MATCHMAKER_TAG is required in deploy/.env}}
+    profiles: [matchmaker]
+    build:
+      context: ../services/matchmaker
+      args:
+        GIT_SHA: ${OTOMO_MATCHMAKER_TAG:?OTOMO_MATCHMAKER_TAG is required in deploy/.env}
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["migrate"]
+    environment:
+      MATCHMAKER_DATABASE_URL: postgres://matchmaker_rw:${MATCHMAKER_RW_PASSWORD:?}@${OTOMO_PG_DIRECT_ADDR:-postgres:5432}/matchmaker?sslmode=disable
+    volumes:
+      - ./secrets/service_keys:/run/secrets/service_keys:ro
+    logging: *logging
+    networks: [otomo-net]
+
+  matchmaker:
+    image: ${OTOMO_IMAGE_MATCHMAKER:-127.0.0.1:5000/otomo-matchmaker:${OTOMO_MATCHMAKER_TAG:?OTOMO_MATCHMAKER_TAG is required in deploy/.env}}
+    profiles: [matchmaker]
+    build:
+      context: ../services/matchmaker
+      args:
+        GIT_SHA: ${OTOMO_MATCHMAKER_TAG:?OTOMO_MATCHMAKER_TAG is required in deploy/.env}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+      matchmaker-migrate:
+        condition: service_completed_successfully
+    environment:
+      MATCHMAKER_LISTEN_ADDR: ":8080"
+      MATCHMAKER_INTERNAL_ADDR: ":8081"
+      MATCHMAKER_METRICS_ADDR: ":9090"
+      MATCHMAKER_DATABASE_URL: postgres://matchmaker_rw:${MATCHMAKER_RW_PASSWORD:?}@${OTOMO_PG_ADDR:-postgres:5432}/matchmaker?sslmode=disable
+      MATCHMAKER_DB_MAX_CONNS: "8"
+      # Database 2, apart from Session's 0. Every key is under mm:queue:, and all of
+      # them can be lost: the service rebuilds the index from Postgres at start.
+      MATCHMAKER_VALKEY_URL: valkey://default:${VALKEY_PASSWORD:?}@${OTOMO_VALKEY_ADDR:-valkey:6379}/2${OTOMO_VALKEY_MASTER_SET:+?master_set=$OTOMO_VALKEY_MASTER_SET}
+      # One key per role, and different keys on purpose: the Allocator registers the match and
+      # its roster, a game server reports the match ended, and neither can do the other's job
+      # (03-matchmaker §8.3, T1). The service refuses to start if either file is missing, or if
+      # the two name the same file.
+      MATCHMAKER_CALLBACK_KEY_PATH: /run/secrets/service_keys/matchmaker_allocator.key
+      MATCHMAKER_GAMESERVER_KEY_PATH: /run/secrets/service_keys/matchmaker_gameserver.key
+      # Chat reads who was in a formed match, which is the only question a match channel asks to
+      # decide its audience. Read-only and its own key: the caller that needs a match's roster is
+      # not the caller that registers or ends the match (03-matchmaker §8.3).
+      MATCHMAKER_CHAT_KEY_PATH: /run/secrets/service_keys/matchmaker_chat.key
+      # Patch reads the same roster, to check that a host's replay names only players who were in
+      # the match. Its own key; optional, so an older secrets directory still starts.
+      MATCHMAKER_PATCH_REPLAY_KEY_PATH: /run/secrets/service_keys/matchmaker_patch.key
+      # Session's privacy worker exports and erases one player's match rosters here
+      # (design/41-player-data-rights.md). Its own key; on a host whose secrets predate it, run
+      # deploy/scripts/generate-secrets.sh to create matchmaker_session.key.
+      MATCHMAKER_PRIVACY_KEY_PATH: /run/secrets/service_keys/matchmaker_session.key
+      # Retention of finished matches, finished queue entries and claimed match records; 0 keeps.
+      MATCHMAKER_RETENTION_MATCHES: 2160h
+      MATCHMAKER_RETENTION_QUEUE_ENTRIES: 720h
+      MATCHMAKER_RETENTION_MATCH_RECORDS: 2160h
+      # Where the match claim goes when a match ends, and the key this service presents there.
+      # Economy's /internal/economy/matches admits the matchmaker role only, which is what stops
+      # a game server authoring the record it is paid against.
+      MATCHMAKER_ECONOMY_URL: http://economy:8081
+      MATCHMAKER_ECONOMY_KEY_FILE: /run/secrets/service_keys/economy_matchmaker.key
+      MATCHMAKER_ECONOMY_TIMEOUT: 5s
+      # Where a formed match's server is reserved. The Allocator's POST /internal/matches holds one
+      # server for the whole match and DELETE /internal/allocations/{id} hands it back; both admit
+      # the matchmaker role only, which is why the key is a file of its own. A missing key or URL
+      # refuses the start rather than failing the first match.
+      MATCHMAKER_ALLOCATOR_URL: http://allocator:8080
+      MATCHMAKER_ALLOCATOR_KEY_FILE: /run/secrets/service_keys/allocator_matchmaker.key
+      MATCHMAKER_ALLOCATOR_TIMEOUT: 5s
+      # Where a formed match's roster is read. Session's internal listener answers membership only
+      # (no presence), on the matchmaker route that admits session_matchmaker.key — the same secret
+      # Session validates as its matchmaker role, already generated by generate-secrets.sh and
+      # already mounted below with the rest of the service_keys directory.
+      MATCHMAKER_SESSION_URL: http://session:8081
+      MATCHMAKER_SESSION_KEY_FILE: /run/secrets/service_keys/session_matchmaker.key
+      MATCHMAKER_SESSION_TIMEOUT: 5s
+      # The claim sweep: how often the service looks for a match that ended whose claim Economy
+      # has not recorded yet. The end is durable, so a slow sweep loses nothing.
+      MATCHMAKER_CLAIM_RETRY_INTERVAL: 1s
+      # The pools (03-matchmaker §8.1): match_size, party_max_size, the lobby filter, the
+      # transport and the waits all come from matchmaking.rules in the live release, read from
+      # Patch's internal listener with patch_matchmaker.key. It starts without Patch, forms
+      # nothing until the first good document, and keeps the last good one after that.
+      MATCHMAKER_PATCH_URL: http://patch:8081
+      MATCHMAKER_PATCH_KEY_FILE: /run/secrets/service_keys/patch_matchmaker.key
+      MATCHMAKER_RULES_CHANNEL: live
+      # The item-id prefix a peer-hosted match's signed roster lists as each player's
+      # owned_items (docs/p2p-wire-contract.md §3.4), for example item. Empty: none.
+      MATCHMAKER_ROSTER_ITEM_PREFIX: ${MATCHMAKER_ROSTER_ITEM_PREFIX:-}
+      # Formation: the debounce is the sweep that catches lanes nobody poked; a lane wake runs
+      # sooner. The claim TTL is how long a formation's hold on a party survives a crash before
+      # the party returns to the queue.
+      MATCHMAKER_FORMATION_DEBOUNCE: 1s
+      MATCHMAKER_FORMATION_CLAIM_TTL: 30s
+      # The region a match records when the Allocator's descriptor names none, and the default
+      # region of region-aware matchmaking: the local Allocator's own (design/43). The transport
+      # is the pool's.
+      MATCHMAKER_REGION: ${ALLOCATOR_REGION:-default}
+      # Several regions (design/43, docs/guide/add-a-region.md): the fleet service's
+      # internal listener, http://fleet:8080 with the fleet profile on. Empty: one region,
+      # exactly as before.
+      MATCHMAKER_FLEET_URL: ${MATCHMAKER_FLEET_URL:-}
+      MATCHMAKER_REGION_WIDEN_AFTER: ${MATCHMAKER_REGION_WIDEN_AFTER:-20s}
+      MATCHMAKER_REGION_MAX_LATENCY: ${MATCHMAKER_REGION_MAX_LATENCY:-150ms}
+      # The player API's trust root: the same JWKS file auth exports, mounted read-only. It is the
+      # second service (after formation's roster read) that answers a player, and the only one on
+      # this service that verifies a token itself. No *_PLAYER_JWKS_URL: anything on otomo-net
+      # could answer as auth:8080 (01-auth §5.2).
+      MATCHMAKER_PLAYER_JWKS_FILE: /run/secrets/jwks/player_jwks.json
+      MATCHMAKER_PLAYER_ISSUER: https://auth.otomo.internal
+      MATCHMAKER_PLAYER_AUDIENCE: otomo:player
+    volumes:
+      - ./secrets/service_keys:/run/secrets/service_keys:ro
+      - ./secrets/jwks:/run/secrets/jwks:ro
+    # No healthcheck (distroless) and no published port; up.sh polls /readyz on
+    # :9090 from otomo-net.
+    logging: *logging
+    networks: [otomo-net]
+
+  # The chat service: channels with a lifetime, the messages in them, and the policy that decides
+  # what may be posted in them. No published port. Its callers are the adapters, which hold a
+  # client's socket and present chat_adapter.key on the internal listener (:8081), and players:
+  # the player listener (:8080, CHAT_PLAYER_ADDR) is proxied by the gateway at /api/player/chat/*
+  # and takes a player's own access token, which chat verifies itself (COM-4). The metrics listener
+  # (:9090) is never routed to.
+  #
+  # Membership is asked, not stored: Session answers whether a player is in a party or a match
+  # (session_chat.key), and Economy answers whether a player owns the item a message carries
+  # (economy_chat.key). chat.rules comes from the live release through Patch (patch_chat.key), so
+  # the length, the permitted attachments, the rate limit, the NG list and the channel lifetimes
+  # are a Config release rather than a constant in the image. It starts without rules and refuses
+  # sends until the first good document, then reports ready.
+  chat-migrate:
+    image: ${OTOMO_IMAGE_CHAT:-127.0.0.1:5000/otomo-chat:${OTOMO_CHAT_TAG:?OTOMO_CHAT_TAG is required in deploy/.env}}
+    profiles: [chat]
+    build:
+      context: ../services/chat
+      additional_contexts:
+        gatepolicy: ../services/gatepolicy
+      args:
+        GIT_SHA: ${OTOMO_CHAT_TAG:?OTOMO_CHAT_TAG is required in deploy/.env}
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["migrate"]
+    environment:
+      CHAT_DATABASE_URL: postgres://chat_rw:${CHAT_RW_PASSWORD:?}@${OTOMO_PG_DIRECT_ADDR:-postgres:5432}/chat?sslmode=disable
+    volumes:
+      # migrate reads the database and nothing else, but every service in this stack mounts the
+      # key directory: check-compose.sh holds the internal services to one shape, so a container
+      # that later grows a route cannot be the one without its keys.
+      - ./secrets/service_keys:/run/secrets/service_keys:ro
+    logging: *logging
+    networks: [otomo-net]
+
+  chat:
+    image: ${OTOMO_IMAGE_CHAT:-127.0.0.1:5000/otomo-chat:${OTOMO_CHAT_TAG:?OTOMO_CHAT_TAG is required in deploy/.env}}
+    profiles: [chat]
+    build:
+      context: ../services/chat
+      additional_contexts:
+        gatepolicy: ../services/gatepolicy
+      args:
+        GIT_SHA: ${OTOMO_CHAT_TAG:?OTOMO_CHAT_TAG is required in deploy/.env}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+      chat-migrate:
+        condition: service_completed_successfully
+    environment:
+      CHAT_INTERNAL_ADDR: ":8081"
+      CHAT_METRICS_ADDR: ":9090"
+      # The player listener, the built-in player adapter: team chat for a game client, reached
+      # through the gateway. OFF unless the host's deploy/.env sets CHAT_PLAYER_ADDR=:8080 (the
+      # port the gateway's chat upstream points at); empty, chat starts no listener and is as it
+      # was. Its token check is the platform's: the JWKS file auth exports (never a URL,
+      # 01-auth §5.2), the player issuer and audience; chat reads them only when the listener is
+      # on, so they never stop a host that leaves it off from starting.
+      CHAT_PLAYER_ADDR: ${CHAT_PLAYER_ADDR:-}
+      # The channel kinds players may use: party and match unless the host opts into global.
+      CHAT_PLAYER_KINDS: ${CHAT_PLAYER_KINDS:-party,match}
+      CHAT_PLAYER_JWKS_FILE: /run/secrets/jwks/player_jwks.json
+      CHAT_PLAYER_ISSUER: https://auth.otomo.internal
+      CHAT_PLAYER_AUDIENCE: otomo:player
+      # How long another player's message may wait for its translation before it is delivered as
+      # written, and how long one "is typing" lasts unless the client refreshes it. Typing is the
+      # one piece of state chat keeps in Valkey (a sorted set per channel with a TTL); losing it
+      # costs nothing.
+      CHAT_PLAYER_HOLD: ${CHAT_PLAYER_HOLD:-2500ms}
+      CHAT_PLAYER_TYPING_TTL: ${CHAT_PLAYER_TYPING_TTL:-5s}
+      CHAT_DATABASE_URL: postgres://chat_rw:${CHAT_RW_PASSWORD:?}@${OTOMO_PG_ADDR:-postgres:5432}/chat?sslmode=disable
+      CHAT_DB_MAX_CONNS: "8"
+      # Database 3, apart from Session's 0 and 1 and the Matchmaker's 2. Every publish under
+      # chat.<channel id> is a notification, and the only keys chat writes are the ephemeral
+      # typing sets (chat:typing:<channel id>, with a TTL), so a flush costs the pushes in flight
+      # and a few "..." indicators, and nothing else.
+      CHAT_VALKEY_URL: valkey://default:${VALKEY_PASSWORD:?}@${OTOMO_VALKEY_ADDR:-valkey:6379}/3${OTOMO_VALKEY_MASTER_SET:+?master_set=$OTOMO_VALKEY_MASTER_SET}
+      # The key the adapters present. An adapter is chat's only caller, so this is its only
+      # accepted role: the key identifies the adapter and X-Otomo-Player on each request names the
+      # player it is acting for.
+      CHAT_ADAPTER_KEY_PATH: /run/secrets/service_keys/chat_adapter.key
+      # Where a party's membership is asked, and the key chat presents there. Session owns a
+      # party's roster, so a party channel's readers are whoever Session says is in the party.
+      CHAT_SESSION_URL: http://session:8081
+      CHAT_SESSION_KEY_FILE: /run/secrets/service_keys/session_chat.key
+      CHAT_SESSION_TIMEOUT: 2s
+      # Where a match's membership is asked: the Matchmaker's match roster, not Session's party
+      # roster. The Matchmaker wrote that roster at formation and keeps it after the party that
+      # formed the match has dissolved, which is why it is a second listener with its own key.
+      CHAT_MATCHMAKER_URL: http://matchmaker:8081
+      CHAT_MATCHMAKER_KEY_FILE: /run/secrets/service_keys/matchmaker_chat.key
+      CHAT_MATCHMAKER_TIMEOUT: 2s
+      # Where item ownership is asked: a message's attachment is an item id, and whether the sender
+      # owns it is Economy's answer.
+      CHAT_ECONOMY_URL: http://economy:8081
+      CHAT_ECONOMY_KEY_FILE: /run/secrets/service_keys/economy_chat.key
+      CHAT_ECONOMY_TIMEOUT: 2s
+      # chat.rules: the live release's policy document, read from Patch's internal listener.
+      CHAT_PATCH_URL: http://patch:8081
+      CHAT_PATCH_KEY_FILE: /run/secrets/service_keys/patch_chat.key
+      CHAT_RULES_CHANNEL: live
+      CHAT_RULES_POLL_INTERVAL: 60s
+      # How long one membership answer is reused. Short on purpose: it is what keeps a channel from
+      # asking Session on every read without making a party's change of membership invisible.
+      CHAT_MEMBERSHIP_CACHE_TTL: 5s
+      # How often expired party and match channels are deleted, messages and all, and the retention
+      # sweep below runs.
+      CHAT_SWEEP_INTERVAL: 60s
+      # Player data rights (design/41-player-data-rights.md). Messages older than this are deleted
+      # whatever channel they are in; 0 keeps them until their channel expires or is trimmed.
+      CHAT_RETENTION_MESSAGES: ${CHAT_RETENTION_MESSAGES:-8760h}
+      # The key Session's privacy orchestrator presents to export or erase one player's messages.
+      # A missing file leaves those two routes off (a warning at start-up); re-run
+      # deploy/scripts/generate-secrets.sh to create chat_session.key on an older host.
+      CHAT_PRIVACY_KEY_PATH: /run/secrets/service_keys/chat_session.key
+      # What a minor without consent may do in chat: off (default), read_only or refuse. The age
+      # state is Session's (GET /internal/session/players/{id}/age, session_chat.key).
+      CHAT_MINOR_POLICY: ${CHAT_MINOR_POLICY:-off}
+      CHAT_AGE_UNKNOWN_RESTRICTED: ${CHAT_AGE_UNKNOWN_RESTRICTED:-false}
+      # Machine translation (services/chat/README.md, "Translation"). Off unless the host's .env
+      # names an engine: none (default) or egress (the AI egress service, profile `ai`, which holds
+      # the provider key, the budgets and the kill switch; design/45). gemini, anthropic and http
+      # still work with a key under deploy/secrets/chat_translation/ and are deprecated: move the key
+      # to deploy/secrets/ai/deployment.key. The languages and the game's instructions are
+      # chat.rules' translation block.
+      CHAT_TRANSLATION_PROVIDER: ${CHAT_TRANSLATION_PROVIDER:-none}
+      CHAT_TRANSLATION_MODEL: ${CHAT_TRANSLATION_MODEL:-}
+      CHAT_TRANSLATION_URL: ${CHAT_TRANSLATION_URL:-}
+      CHAT_TRANSLATION_KEY_FILE: ${CHAT_TRANSLATION_KEY_FILE:-}
+      CHAT_TRANSLATION_API_REVISION: ${CHAT_TRANSLATION_API_REVISION:-}
+      CHAT_TRANSLATION_THINKING: ${CHAT_TRANSLATION_THINKING:-}
+      # The egress engine's endpoint and key (used only when CHAT_TRANSLATION_PROVIDER=egress).
+      CHAT_AI_EGRESS_URL: http://ai-egress:8081
+      CHAT_AI_EGRESS_KEY_FILE: /run/secrets/service_keys/ai_chat.key
+      CHAT_READ_TIMEOUT: 10s
+      CHAT_WRITE_TIMEOUT: 30s
+      CHAT_IDLE_TIMEOUT: 120s
+      CHAT_SHUTDOWN_TIMEOUT: 15s
+      CHAT_LOG_LEVEL: info
+    volumes:
+      - ./secrets/service_keys:/run/secrets/service_keys:ro
+      # The player trust root: the JWKS file auth exports, read-only (only auth may write it).
+      - ./secrets/jwks:/run/secrets/jwks:ro
+      # The translation engine's key, when one is configured (CHAT_TRANSLATION_KEY_FILE =
+      # /run/secrets/chat_translation/<file>). Empty on a host that translates nothing.
+      - ./secrets/chat_translation:/run/secrets/chat_translation:ro
+    # No healthcheck (distroless) and no published port; up.sh polls /readyz on :9090 from
+    # otomo-net.
+    logging: *logging
+    networks: [otomo-net]
+
+  # The economy service (design/24-economy-and-session-behaviours.md, EC-B1): the ledger, the
+  # balances derived from it, and the rules that decide what a reward class is worth. No
+  # published port, no gateway route of its own, otomo-net only. The player listener (:8080)
+  # is proxied by the gateway at /api/player/economy/*; the internal listener (:8081) takes
+  # the game server's match-end call behind a D4 service key. Same pattern as ops: migrate,
+  # then serve.
+  #
+  # The three rule variables are the interim source of the `economy.rules` namespace the
+  # economy owns (decisions T2-T4): a caller names a class, never an amount or a ceiling.
+  # They are set on the migration as well, because `migrate` validates them too — a class
+  # that pays nothing then fails the one-shot instead of the serving container.
+  economy-migrate:
+    image: ${OTOMO_IMAGE_ECONOMY:-127.0.0.1:5000/otomo-economy:${OTOMO_ECONOMY_TAG:?OTOMO_ECONOMY_TAG is required in deploy/.env}}
+    profiles: [economy]
+    build:
+      context: ../services/economy
+      args:
+        GIT_SHA: ${OTOMO_ECONOMY_TAG:?OTOMO_ECONOMY_TAG is required in deploy/.env}
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["migrate"]
+    environment:
+      ECONOMY_DATABASE_URL: postgres://economy_rw:${ECONOMY_RW_PASSWORD:?}@${OTOMO_PG_DIRECT_ADDR:-postgres:5432}/economy?sslmode=disable
+      # No rules here: migrate touches the schema and nothing else. A migration that needed the
+      # value rules would be one that could not run before Config had published a release.
+    volumes:
+      - ./secrets/service_keys:/run/secrets/service_keys:ro
+    logging: *logging
+    networks: [otomo-net]
+
+  economy:
+    image: ${OTOMO_IMAGE_ECONOMY:-127.0.0.1:5000/otomo-economy:${OTOMO_ECONOMY_TAG:?OTOMO_ECONOMY_TAG is required in deploy/.env}}
+    profiles: [economy]
+    build:
+      context: ../services/economy
+      args:
+        GIT_SHA: ${OTOMO_ECONOMY_TAG:?OTOMO_ECONOMY_TAG is required in deploy/.env}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      economy-migrate:
+        condition: service_completed_successfully
+      # Started, not healthy: like session, economy listens while Auth is down and rejects
+      # every player token until the exported JWKS is readable, with /readyz at 503 meanwhile.
+      auth:
+        condition: service_started
+      # Started, not healthy: a config that is listening but has published nothing answers the
+      # bundle route with an empty release, and economy's start-up check is what reports the
+      # missing rules rather than compose refusing to start the pair.
+      config:
+        condition: service_started
+    environment:
+      ECONOMY_LISTEN_ADDR: ":8080"
+      ECONOMY_INTERNAL_ADDR: ":8081"
+      ECONOMY_METRICS_ADDR: ":9090"
+      ECONOMY_DATABASE_URL: postgres://economy_rw:${ECONOMY_RW_PASSWORD:?}@${OTOMO_PG_ADDR:-postgres:5432}/economy?sslmode=disable
+      ECONOMY_DB_MAX_CONNS: "8"
+      # The player pair must equal auth's AUTH_ISSUER/AUTH_AUDIENCE and the gateway's
+      # GATEWAY_PLAYER_* exactly; deploy/scripts/check-compose.sh fails the build if any of
+      # them drifts. The player keys come from the file auth exports, never over HTTP
+      # (01-auth §5.2); no *_PLAYER_JWKS_URL may be set here.
+      ECONOMY_PLAYER_JWKS_FILE: /run/secrets/jwks/player_jwks.json
+      ECONOMY_PLAYER_ISSUER: https://auth.otomo.internal
+      ECONOMY_PLAYER_AUDIENCE: otomo:player
+      # Three keys, and they are deliberately different callers (decision D4 and T1): the game
+      # server asks for {grants,loot}, the matchmaker records the match that authorises them
+      # on /internal/economy/matches, and Session reads one catalogue entry plus whether a
+      # player holds it (GET /internal/economy/items/{id}) for a display slot, while chat asks
+      # whether a player holds the one item a message would attach. A single shared key would
+      # let the claimant author its own evidence — and would give the service that draws a
+      # player's card the power to spend.
+      # A mint is for a player identity knows: the economy asks Session's per-player read with
+      # session_economy.key, and a Session it cannot reach is a 503, never a recorded row.
+      ECONOMY_SESSION_URL: http://session:8081
+      ECONOMY_SESSION_KEY_PATH: /run/secrets/service_keys/session_economy.key
+      ECONOMY_SESSION_TIMEOUT: 2s
+      ECONOMY_SERVICE_KEY_PATHS: gameserver=/run/secrets/service_keys/economy_gameserver.key,matchmaker=/run/secrets/service_keys/economy_matchmaker.key,session=/run/secrets/service_keys/economy_session.key,chat=/run/secrets/service_keys/economy_chat.key
+      # The value rules come from Config, not from this file: economy.rules, economy.shop,
+      # economy.gacha and economy.tasks are namespaces an operator edits in the admin UI and
+      # publishes as a release, and this service follows the channel and swaps the whole set in
+      # atomically. The key below is Config's `service` role — a platform service reading the
+      # server-audience configuration it enforces — and it is a different key from the one a
+      # game server presents (CONFIG_GAMESERVER_KEY_PATH), because the two are different callers.
+      ECONOMY_CONFIG_URL: http://config:8081
+      ECONOMY_CONFIG_CHANNEL: ${OTOMO_CONFIG_CHANNEL:?OTOMO_CONFIG_CHANNEL is required, select a build profile}
+      ECONOMY_CONFIG_KEY_PATH: /run/secrets/service_keys/config_service.key
+      ECONOMY_CONFIG_REFRESH: 60s
+      # The staff domain, for /api/admin/economy. It is admin-auth's, and it is separate from the
+      # player pair above: a player token must not reach a staff route whatever it claims.
+      ECONOMY_STAFF_JWKS_URL: http://admin-auth:8080/.well-known/jwks.json
+      ECONOMY_STAFF_ISSUER: https://admin-auth.otomo.internal
+      ECONOMY_STAFF_AUDIENCE: otomo:staff
+      # design/24 §2.2: the balance cache is reconciled daily.
+      ECONOMY_RECONCILE_INTERVAL: 24h
+      # Spending caps for minors (design/41), from the host's .env: "currency=amount,..." in minor
+      # units over a rolling window, checked against Session's age state. Empty caps nothing.
+      ECONOMY_MINOR_SPEND_CAPS: ${ECONOMY_MINOR_SPEND_CAPS:-}
+      ECONOMY_MINOR_SPEND_WINDOW: ${ECONOMY_MINOR_SPEND_WINDOW:-720h}
+      ECONOMY_AGE_UNKNOWN_CAPPED: ${ECONOMY_AGE_UNKNOWN_CAPPED:-false}
+      # Retention of replay records, budget rows and match records (services/economy/README.md,
+      # "Player data"); 0 keeps them.
+      ECONOMY_RETENTION_IDEMPOTENCY: ${ECONOMY_RETENTION_IDEMPOTENCY:-8760h}
+      ECONOMY_RETENTION_BUDGETS: ${ECONOMY_RETENTION_BUDGETS:-2160h}
+      ECONOMY_RETENTION_MATCH_RECORDS: ${ECONOMY_RETENTION_MATCH_RECORDS:-8760h}
+      ECONOMY_RETENTION_PAYMENT_NOTIFICATIONS: ${ECONOMY_RETENTION_PAYMENT_NOTIFICATIONS:-720h}
+      ECONOMY_RETENTION_OPEN_CHECKOUTS: ${ECONOMY_RETENTION_OPEN_CHECKOUTS:-720h}
+      # Store purchases and web payments (docs/guide/store-purchases-and-payments.md), from the
+      # host's .env; each store and driver is off while its variables are empty. The key and
+      # certificate files they name are mounted by the operator (a compose override), read-only.
+      ECONOMY_MINOR_PURCHASE_CAP: ${ECONOMY_MINOR_PURCHASE_CAP:-0}
+      ECONOMY_APPLE_BUNDLE_ID: ${ECONOMY_APPLE_BUNDLE_ID:-}
+      ECONOMY_APPLE_ROOT_CERTS: ${ECONOMY_APPLE_ROOT_CERTS:-}
+      ECONOMY_APPLE_ALLOW_SANDBOX: ${ECONOMY_APPLE_ALLOW_SANDBOX:-false}
+      ECONOMY_GOOGLE_PACKAGE_NAME: ${ECONOMY_GOOGLE_PACKAGE_NAME:-}
+      ECONOMY_GOOGLE_SERVICE_ACCOUNT_FILE: ${ECONOMY_GOOGLE_SERVICE_ACCOUNT_FILE:-}
+      ECONOMY_GOOGLE_ALLOW_TEST: ${ECONOMY_GOOGLE_ALLOW_TEST:-false}
+      ECONOMY_GOOGLE_PUSH_AUDIENCE: ${ECONOMY_GOOGLE_PUSH_AUDIENCE:-}
+      ECONOMY_GOOGLE_PUSH_SERVICE_ACCOUNT: ${ECONOMY_GOOGLE_PUSH_SERVICE_ACCOUNT:-}
+      ECONOMY_STRIPE_SECRET_KEY_FILE: ${ECONOMY_STRIPE_SECRET_KEY_FILE:-}
+      ECONOMY_STRIPE_WEBHOOK_SECRET_FILE: ${ECONOMY_STRIPE_WEBHOOK_SECRET_FILE:-}
+      ECONOMY_CHECKOUT_SUCCESS_URL: ${ECONOMY_CHECKOUT_SUCCESS_URL:-}
+      ECONOMY_CHECKOUT_CANCEL_URL: ${ECONOMY_CHECKOUT_CANCEL_URL:-}
+    volumes:
+      - ./secrets/service_keys:/run/secrets/service_keys:ro
+      - ./secrets/jwks:/run/secrets/jwks:ro
+    # No healthcheck (distroless) and no published port; up.sh polls /readyz on :9090 from
+    # otomo-net.
+    logging: *logging
+    networks: [otomo-net]
+
+  # ---------------------------------------------------------------------------
+  # Telemetry and crash reporting. OPTIONAL: nothing below starts unless COMPOSE_PROFILES in
+  # deploy/.env names `telemetry`, so a deployment that never enables it changes in no way but the
+  # two gateway upstream names above. See services/telemetry/README.md and docs/guide/telemetry.md.
+  #
+  # Three differences from the other services, each deliberate:
+  #   * Its database and role are created by telemetry-provision below, not by the postgres
+  #     container's init script. Adding TELEMETRY_RW_PASSWORD to the postgres service would change that
+  #     container's configuration and recreate it on every existing host, switched on or not.
+  #   * Its image tag is TELEMETRY_IMAGE_TAG with a default, not a required OTOMO_*_TAG: a required
+  #     tag would make every host that does not want telemetry add a line to deploy/.env before
+  #     `up.sh` runs. The default (`dev`) is a floating name; on a host that runs the service set
+  #     TELEMETRY_IMAGE_TAG to the git SHA you built (`git rev-parse --short HEAD`) so a rollback is a
+  #     tag. up.sh cannot do it for you: it builds whatever the tag names. deploy/scripts/release.sh does not release it.
+  #   * It has a memory ceiling (64 MB; the service's own soft target is 40 MB via GOMEMLIMIT).
+  # ---------------------------------------------------------------------------
+  telemetry-provision:
+    image: postgres:17
+    profiles: [telemetry]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # The same idempotent create-role-and-database steps as postgres/init/01-provision.sh, for the
+    # one service that is not part of every deployment.
+    entrypoint: ["sh", "/provision-telemetry.sh"]
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_SUPERUSER:-otomo}
+      PGPASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?set it in deploy/.env, see deploy/.env.example}
+      # Empty on a host that has not run generate-secrets.sh with the profile on; the script refuses an
+      # empty value by name. (A `:?` here would fail every host's compose rendering, profile or not.)
+      TELEMETRY_RW_PASSWORD: ${TELEMETRY_RW_PASSWORD:-}
+    volumes:
+      - ./postgres/provision-telemetry.sh:/provision-telemetry.sh:ro
+    logging: *logging
+    networks: [otomo-net]
+
+  telemetry-migrate:
+    image: ${OTOMO_IMAGE_TELEMETRY:-127.0.0.1:5000/otomo-telemetry:${TELEMETRY_IMAGE_TAG:-dev}}
+    profiles: [telemetry]
+    build:
+      context: ../services/telemetry
+      args:
+        GIT_SHA: ${TELEMETRY_IMAGE_TAG:-dev}
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      telemetry-provision:
+        condition: service_completed_successfully
+    command: ["migrate"]
+    environment:
+      TELEMETRY_DATABASE_URL: postgres://telemetry_rw:${TELEMETRY_RW_PASSWORD:-}@${OTOMO_PG_DIRECT_ADDR:-postgres:5432}/telemetry?sslmode=disable
+    # No volumes: migrate reads the database and nothing else, and this service has no service keys.
+    logging: *logging
+    networks: [otomo-net]
+
+  # The telemetry service: client health summaries and crash reports, in. No published port and no
+  # internal listener, so no service keys. The public listener (:8080) is proxied by the player
+  # gateway at /api/player/telemetry/{batch,crash} and by gateway_dev at /api/admin/telemetry/*; the
+  # metrics listener (:9090) is never routed to.
+  telemetry:
+    image: ${OTOMO_IMAGE_TELEMETRY:-127.0.0.1:5000/otomo-telemetry:${TELEMETRY_IMAGE_TAG:-dev}}
+    profiles: [telemetry]
+    build:
+      context: ../services/telemetry
+      args:
+        GIT_SHA: ${TELEMETRY_IMAGE_TAG:-dev}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+      telemetry-migrate:
+        condition: service_completed_successfully
+      # Started, not healthy, as for economy: it listens while Auth is down and reports /readyz 503
+      # until the exported JWKS is readable.
+      auth:
+        condition: service_started
+      admin-auth:
+        condition: service_started
+    environment:
+      TELEMETRY_LISTEN_ADDR: ":8080"
+      TELEMETRY_METRICS_ADDR: ":9090"
+      TELEMETRY_DATABASE_URL: postgres://telemetry_rw:${TELEMETRY_RW_PASSWORD:-}@${OTOMO_PG_ADDR:-postgres:5432}/telemetry?sslmode=disable
+      TELEMETRY_DB_MAX_CONNS: "6"
+      # Database 4, apart from Session's 0 and 1, the Matchmaker's 2 and chat's 3. Only the per-player
+      # rate-limit and daily-quota counters live there, keyed on an HMAC of the player id; a flush
+      # resets everyone's budget and loses nothing else.
+      TELEMETRY_VALKEY_URL: valkey://default:${VALKEY_PASSWORD:?}@${OTOMO_VALKEY_ADDR:-valkey:6379}/4${OTOMO_VALKEY_MASTER_SET:+?master_set=$OTOMO_VALKEY_MASTER_SET}
+      # The player pair must equal auth's AUTH_ISSUER/AUTH_AUDIENCE and the gateway's
+      # GATEWAY_PLAYER_*; check-compose.sh fails the build if any drifts. Keys from the file auth exports.
+      TELEMETRY_PLAYER_JWKS_FILE: /run/secrets/jwks/player_jwks.json
+      TELEMETRY_PLAYER_ISSUER: https://auth.otomo.internal
+      TELEMETRY_PLAYER_AUDIENCE: otomo:player
+      # The staff domain, for /api/admin/telemetry. Separate from the player pair above.
+      TELEMETRY_STAFF_JWKS_URL: http://admin-auth:8080/.well-known/jwks.json
+      TELEMETRY_STAFF_ISSUER: https://admin-auth.otomo.internal
+      TELEMETRY_STAFF_AUDIENCE: otomo:staff
+      # The key the player id is HMACed with (generate-secrets.sh writes it when the profile is on).
+      # Deleting it makes every stored player value unlinkable.
+      TELEMETRY_HMAC_KEY_FILE: /run/secrets/telemetry/hmac.key
+      # The operator's allow-list of gameplay events, e.g. /etc/otomo/telemetry/events.json (copy
+      # deploy/telemetry/events.example.json). Empty: every gameplay event is dropped; sessions and
+      # crashes are unaffected.
+      TELEMETRY_EVENT_SCHEMA_FILE: ${TELEMETRY_EVENT_SCHEMA_FILE:-}
+      TELEMETRY_LOG_ROOT: /var/lib/otomo/telemetry
+      TELEMETRY_LOG_MAX_MB: ${TELEMETRY_LOG_MAX_MB:-512}
+      # The newest release published: a client claiming a newer version is not believed (empty: no bound).
+      TELEMETRY_NEWEST_VERSION: ${TELEMETRY_NEWEST_VERSION:-}
+      TELEMETRY_SESSION_RETENTION_DAYS: ${TELEMETRY_SESSION_RETENTION_DAYS:-90}
+      TELEMETRY_CRASH_EVENT_RETENTION_DAYS: ${TELEMETRY_CRASH_EVENT_RETENTION_DAYS:-60}
+      TELEMETRY_SWEEP_INTERVAL: 1h
+      # Player data rights (design/41-player-data-rights.md): Session's privacy orchestrator exports or
+      # erases one player on this internal listener (never routed by a gateway) with
+      # telemetry_session.key. A missing key file leaves the listener off (a warning at start-up);
+      # re-run deploy/scripts/generate-secrets.sh to create it on an older host.
+      TELEMETRY_INTERNAL_ADDR: ":8081"
+      TELEMETRY_PRIVACY_KEY_PATH: /run/secrets/service_keys/telemetry_session.key
+      TELEMETRY_LOG_LEVEL: info
+      # The Go runtime's soft ceiling, under the container's hard one below, so the collector works
+      # harder before the kernel kills the process.
+      GOMEMLIMIT: 40MiB
+    volumes:
+      - ./secrets/jwks:/run/secrets/jwks:ro
+      - ./secrets/telemetry:/run/secrets/telemetry:ro
+      - ./secrets/service_keys:/run/secrets/service_keys:ro
+      - ./telemetry:/etc/otomo/telemetry:ro
+      - telemetry-data:/var/lib/otomo/telemetry
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+    # No healthcheck (distroless) and no published port; up.sh polls /readyz on :9090 from otomo-net.
+    logging: *logging
+    networks: [otomo-net]
+
+  # ---------------------------------------------------------------------------
+  # Regions: the fleet service (design/40-regions-and-topology.md, docs/guide/add-a-region.md).
+  # OPTIONAL: nothing below starts unless COMPOSE_PROFILES in deploy/.env names `fleet`. A single-region
+  # install never needs it and changes in no way but the gateway_dev upstream name.
+  #
+  # It is the control plane's end of the regional link: the fleet CA (deploy/secrets/fleet/, written once
+  # by generate-secrets.sh), the staff API the console's Fleet page reads (/api/admin/fleet through
+  # gateway_dev), and the mutual-TLS listener regions dial out to. That listener is the one port of this
+  # service published on the host, on every interface: regions reach it over the internet, and it
+  # terminates its own TLS because it must see each region's client certificate (no front can be in the
+  # way). It serves four routes and nothing else; enrolment needs a one-time 256-bit token.
+  #
+  # Provisioned and tagged like telemetry, for the same reasons (see the telemetry block above): its own
+  # provision one-shot so the postgres container is not recreated on hosts without the profile, and a
+  # FLEET_IMAGE_TAG with a default rather than a required OTOMO_*_TAG.
+  # ---------------------------------------------------------------------------
+  fleet-provision:
+    image: postgres:17
+    profiles: [fleet]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint: ["sh", "/provision-fleet.sh"]
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_SUPERUSER:-otomo}
+      PGPASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?set it in deploy/.env, see deploy/.env.example}
+      # Empty on a host that has not run generate-secrets.sh with the profile on; the script refuses it.
+      FLEET_RW_PASSWORD: ${FLEET_RW_PASSWORD:-}
+    volumes:
+      - ./postgres/provision-fleet.sh:/provision-fleet.sh:ro
+    logging: *logging
+    networks: [otomo-net]
+
+  fleet-migrate:
+    image: ${OTOMO_IMAGE_FLEET:-127.0.0.1:5000/otomo-fleet:${FLEET_IMAGE_TAG:-dev}}
+    profiles: [fleet]
+    build:
+      context: ../services/fleet
+      args:
+        GIT_SHA: ${FLEET_IMAGE_TAG:-dev}
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      fleet-provision:
+        condition: service_completed_successfully
+    command: ["migrate"]
+    environment:
+      FLEET_DATABASE_URL: postgres://fleet_rw:${FLEET_RW_PASSWORD:-}@${OTOMO_PG_DIRECT_ADDR:-postgres:5432}/fleet?sslmode=disable
+    logging: *logging
+    networks: [otomo-net]
+
+  fleet:
+    image: ${OTOMO_IMAGE_FLEET:-127.0.0.1:5000/otomo-fleet:${FLEET_IMAGE_TAG:-dev}}
+    profiles: [fleet]
+    build:
+      context: ../services/fleet
+      args:
+        GIT_SHA: ${FLEET_IMAGE_TAG:-dev}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      fleet-migrate:
+        condition: service_completed_successfully
+      admin-auth:
+        condition: service_started
+    environment:
+      FLEET_LISTEN_ADDR: ":8080"
+      FLEET_LINK_ADDR: ":7443"
+      FLEET_METRICS_ADDR: ":9090"
+      FLEET_DATABASE_URL: postgres://fleet_rw:${FLEET_RW_PASSWORD:-}@${OTOMO_PG_ADDR:-postgres:5432}/fleet?sslmode=disable
+      FLEET_DB_MAX_CONNS: "4"
+      # This control plane's jurisdiction, and the region its own stack serves (the allocator's).
+      FLEET_JURISDICTION: ${FLEET_JURISDICTION:-default}
+      FLEET_JURISDICTION_LABEL: ${FLEET_JURISDICTION_LABEL:-}
+      FLEET_LOCAL_REGION: ${ALLOCATOR_REGION:-default}
+      # The name regions dial, and what every enrolment token says to dial.
+      FLEET_LINK_HOSTS: ${FLEET_LINK_HOSTS:-${OTOMO_PUBLIC_HOST:?OTOMO_PUBLIC_HOST is required, select a build profile}}
+      FLEET_LINK_PUBLIC_URL: ${FLEET_LINK_PUBLIC_URL:-}
+      FLEET_CA_CERT_FILE: /run/secrets/fleet/ca.crt
+      FLEET_CA_KEY_FILE: /run/secrets/fleet/ca.key
+      FLEET_CERT_LIFETIME: ${FLEET_CERT_LIFETIME:-168h}
+      FLEET_TOKEN_TTL: ${FLEET_TOKEN_TTL:-24h}
+      # Auth's exported player key set (public keys only), handed to regional gateways over the link so
+      # they verify player tokens offline. The same file every player verifier here reads.
+      FLEET_PLAYER_JWKS_FILE: /run/secrets/jwks/player_jwks.json
+      FLEET_STAFF_JWKS_URL: http://admin-auth:8080/.well-known/jwks.json
+      FLEET_STAFF_ISSUER: https://admin-auth.otomo.internal
+      FLEET_STAFF_AUDIENCE: otomo:staff
+      # Where a region's Allocator's callbacks go, relayed over its link (design/43 §6).
+      FLEET_MATCHMAKER_URL: http://matchmaker:8081
+      FLEET_SESSION_URL: http://session:8081
+      FLEET_LOG_LEVEL: info
+      GOMEMLIMIT: 24MiB
+    ports:
+      - "${FLEET_LINK_PORT:-7443}:7443"
+    volumes:
+      - ./secrets/fleet:/run/secrets/fleet:ro
+      - ./secrets/jwks:/run/secrets/jwks:ro
+    deploy:
+      resources:
+        limits:
+          memory: 48M
+    # No healthcheck (distroless); up.sh polls /readyz on :9090 from otomo-net.
+    logging: *logging
+    networks: [otomo-net]
+
+  # --- AI egress (optional profile `ai`, design/45-ai-features.md) ---------------------------------
+  # The one container holding model-provider keys, and the only one whose calls leave the deployment
+  # for a model. Off twice over: the profile is off, and with the profile on AI_EGRESS_ENABLED is
+  # false and the policy file turns no feature on until the operator says so.
+  ai-provision:
+    image: postgres:17
+    profiles: [ai]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint: ["sh", "/provision-ai.sh"]
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_SUPERUSER:-otomo}
+      PGPASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?set it in deploy/.env, see deploy/.env.example}
+      AI_EGRESS_RW_PASSWORD: ${AI_EGRESS_RW_PASSWORD:-}
+    volumes:
+      - ./postgres/provision-ai.sh:/provision-ai.sh:ro
+    logging: *logging
+    networks: [otomo-net]
+
+  ai-egress-migrate:
+    image: ${OTOMO_IMAGE_AI_EGRESS:-127.0.0.1:5000/otomo-ai_egress:${AI_EGRESS_IMAGE_TAG:-dev}}
+    profiles: [ai]
+    build:
+      context: ../services/ai_egress
+      args:
+        GIT_SHA: ${AI_EGRESS_IMAGE_TAG:-dev}
+    restart: "no"
+    depends_on:
+      ai-provision:
+        condition: service_completed_successfully
+    command: ["migrate"]
+    environment:
+      AI_EGRESS_DATABASE_URL: postgres://ai_egress_rw:${AI_EGRESS_RW_PASSWORD:-}@${OTOMO_PG_DIRECT_ADDR:-postgres:5432}/ai_egress?sslmode=disable
+    logging: *logging
+    networks: [otomo-net]
+
+  # The public listener (:8080) is proxied by gateway_dev at /api/admin/ai/*; the internal listener
+  # (:8081) takes chat's translation calls with ai_chat.key; the metrics listener (:9090) is never routed.
+  ai-egress:
+    image: ${OTOMO_IMAGE_AI_EGRESS:-127.0.0.1:5000/otomo-ai_egress:${AI_EGRESS_IMAGE_TAG:-dev}}
+    profiles: [ai]
+    build:
+      context: ../services/ai_egress
+      args:
+        GIT_SHA: ${AI_EGRESS_IMAGE_TAG:-dev}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ai-egress-migrate:
+        condition: service_completed_successfully
+      admin-auth:
+        condition: service_started
+    environment:
+      AI_EGRESS_LISTEN_ADDR: ":8080"
+      AI_EGRESS_INTERNAL_ADDR: ":8081"
+      AI_EGRESS_METRICS_ADDR: ":9090"
+      AI_EGRESS_DATABASE_URL: postgres://ai_egress_rw:${AI_EGRESS_RW_PASSWORD:-}@${OTOMO_PG_ADDR:-postgres:5432}/ai_egress?sslmode=disable
+      AI_EGRESS_DB_MAX_CONNS: "4"
+      AI_EGRESS_STAFF_JWKS_URL: http://admin-auth:8080/.well-known/jwks.json
+      AI_EGRESS_STAFF_ISSUER: https://admin-auth.otomo.internal
+      AI_EGRESS_STAFF_AUDIENCE: otomo:staff
+      AI_EGRESS_CHAT_KEY_FILE: /run/secrets/service_keys/ai_chat.key
+      # The master switch, and the operator's policy (copy deploy/ai/policy.example.json): which
+      # features are on, their models, the allowed-models list and the daily budgets.
+      AI_EGRESS_ENABLED: ${AI_EGRESS_ENABLED:-false}
+      AI_EGRESS_POLICY_FILE: ${AI_EGRESS_POLICY_FILE:-}
+      # The deployment's key (player-facing features) and the team's key (staff features): none,
+      # anthropic, gemini, http (a webhook you run) or openai (any OpenAI-compatible endpoint,
+      # hosted or self-hosted). Keys are files under deploy/secrets/ai/, never environment values.
+      AI_EGRESS_DEPLOYMENT_PROVIDER: ${AI_EGRESS_DEPLOYMENT_PROVIDER:-none}
+      AI_EGRESS_DEPLOYMENT_URL: ${AI_EGRESS_DEPLOYMENT_URL:-}
+      AI_EGRESS_DEPLOYMENT_KEY_FILE: ${AI_EGRESS_DEPLOYMENT_KEY_FILE:-}
+      AI_EGRESS_TEAM_PROVIDER: ${AI_EGRESS_TEAM_PROVIDER:-none}
+      AI_EGRESS_TEAM_URL: ${AI_EGRESS_TEAM_URL:-}
+      AI_EGRESS_TEAM_KEY_FILE: ${AI_EGRESS_TEAM_KEY_FILE:-}
+      AI_EGRESS_LOG_LEVEL: info
+      GOMEMLIMIT: 40MiB
+    volumes:
+      - ./secrets/service_keys:/run/secrets/service_keys:ro
+      - ./secrets/ai:/run/secrets/ai:ro
+      - ./ai:/etc/otomo/ai:ro
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+    logging: *logging
+    networks: [otomo-net]
+
+  gameplay-proxy:
+    image: ${OTOMO_IMAGE_GAMEPLAY_PROXY:-127.0.0.1:5000/otomo-gameplay_proxy:${OTOMO_GAMEPLAY_PROXY_TAG:?OTOMO_GAMEPLAY_PROXY_TAG is required in deploy/.env}}
+    profiles: [allocator]
+    build:
+      context: ../services/gameplay_proxy
+      args:
+        GIT_SHA: ${OTOMO_GAMEPLAY_PROXY_TAG:?OTOMO_GAMEPLAY_PROXY_TAG is required in deploy/.env}
+    restart: unless-stopped
+    depends_on: [allocator]
+    environment:
+      PROXY_LISTEN_ADDR: ":27000"
+      PROXY_METRICS_ADDR: ":9090"
+      PROXY_ALLOCATOR_URL: http://allocator:8080
+      PROXY_ALLOCATOR_KEY_PATH: /run/secrets/service_keys/allocator_proxy.key
+      # Relay mode for peer-hosted rooms (design 31). Same switch as ALLOCATOR_P2P_ENABLED;
+      # PROXY_MAX_ROOMS caps the rooms this relay carries (start at 10 on production: the
+      # uplink, not the CPU, is the limit, docs/p2p-capacity.md).
+      PROXY_RELAY_ENABLED: ${P2P_ENABLED:-false}
+      PROXY_MAX_ROOMS: ${PROXY_MAX_ROOMS:-10}
+      PROXY_REGION: ${ALLOCATOR_REGION:-default}
+      # The proxy registry (design/39 §3). GAMEPLAY_PROXY_ID is empty by default: this proxy
+      # does not register and the stack behaves exactly as a single proxy always has. Set it
+      # (for example proxy-a) together with the proxy-fleet profile below to run two.
+      PROXY_ID: ${GAMEPLAY_PROXY_ID:-}
+      PROXY_PUBLIC_ADDRESS: ${ALLOCATOR_PUBLIC_ADDRESS:-${OTOMO_PUBLIC_HOST:-}}
+      PROXY_PUBLIC_PORT: ${GAMEPLAY_PROXY_PORT:-27000}
+    # Public UDP on every interface: the Allocator tells clients to connect to
+    # OTOMO_PUBLIC_HOST:GAMEPLAY_PROXY_PORT (ALLOCATOR_PUBLIC_PORT above), and ufw
+    # allows UDP 27000-27002 (design/15 §1).
+    ports:
+      - "${GAMEPLAY_PROXY_PORT:-27000}:27000/udp"
+    volumes:
+      - ./secrets/service_keys:/run/secrets/service_keys:ro
+    # No healthcheck (distroless); up.sh polls /readyz on :9090 from otomo-net.
+    logging: *logging
+    networks: [otomo-net]
+
+  # A second Gameplay Proxy on the same host, for testing the proxy fleet (design/39 §3).
+  # Opt-in with COMPOSE_PROFILES=...,proxy-fleet and GAMEPLAY_PROXY_ID=proxy-a in
+  # deploy/.env: both proxies then register, each with its own public port, and the
+  # Allocator binds every placement to the less loaded one and names it in the descriptor
+  # and the ticket. No UDP balancer is involved. The port is inside ufw's 27000-27002.
+  gameplay-proxy-b:
+    image: ${OTOMO_IMAGE_GAMEPLAY_PROXY:-127.0.0.1:5000/otomo-gameplay_proxy:${OTOMO_GAMEPLAY_PROXY_TAG:?OTOMO_GAMEPLAY_PROXY_TAG is required in deploy/.env}}
+    profiles: [proxy-fleet]
+    restart: unless-stopped
+    depends_on: [allocator]
+    environment:
+      PROXY_LISTEN_ADDR: ":27000"
+      PROXY_METRICS_ADDR: ":9090"
+      PROXY_ALLOCATOR_URL: http://allocator:8080
+      PROXY_ALLOCATOR_KEY_PATH: /run/secrets/service_keys/allocator_proxy.key
+      PROXY_RELAY_ENABLED: ${P2P_ENABLED:-false}
+      PROXY_MAX_ROOMS: ${PROXY_MAX_ROOMS:-10}
+      PROXY_REGION: ${ALLOCATOR_REGION:-default}
+      PROXY_ID: ${GAMEPLAY_PROXY_B_ID:-proxy-b}
+      PROXY_PUBLIC_ADDRESS: ${ALLOCATOR_PUBLIC_ADDRESS:-${OTOMO_PUBLIC_HOST:-}}
+      PROXY_PUBLIC_PORT: ${GAMEPLAY_PROXY_B_PORT:-27001}
+    ports:
+      - "${GAMEPLAY_PROXY_B_PORT:-27001}:27000/udp"
+    volumes:
+      - ./secrets/service_keys:/run/secrets/service_keys:ro
+    logging: *logging
+    networks: [otomo-net]
+
+  # The fixed game-server pool (design/14 §4.3, deploy/gameserver/README.md).
+  # Opt-in with COMPOSE_PROFILES=...,gameservers in deploy/.env, because the image
+  # wraps a Godot export copied into deploy/gameserver/build/, not something built
+  # from this repository. Each server registers its own internal_addr with the
+  # Allocator, which is how the Gameplay Proxy finds it; none publishes a port.
+  # `restart: always` because a server exits 0 when its match is over, and the
+  # restart is what gives the next match a fresh world.
+  gs-1: &gameserver
+    image: ${OTOMO_IMAGE_GAMESERVER:-127.0.0.1:5000/otomo-gameserver:${OTOMO_GAMESERVER_TAG:?OTOMO_GAMESERVER_TAG is required in deploy/.env}}
+    build:
+      context: ./gameserver
+    profiles: [gameservers]
+    restart: always
+    depends_on: [allocator, config]
+    environment:
+      OTOMO_GS_SERVER_ID: gs-1
+      OTOMO_GS_PORT: "7777"
+      OTOMO_GS_INTERNAL_ADDR: gs-1:7777
+      OTOMO_GS_CAPACITY: "4"
+      OTOMO_ALLOCATOR_URL: http://allocator:8080
+      OTOMO_ALLOCATOR_KEY_FILE: /run/secrets/service_keys/allocator_gameserver.key
+      # The release's whole server configuration as one artefact, and the key that reads
+      # it (the Config bundle route). Both may be empty on a server that reads its
+      # masters from its own image instead.
+      OTOMO_CONFIG_URL: http://config:8081
+      OTOMO_CONFIG_KEY_FILE: /run/secrets/service_keys/config_gameserver.key
+      # Reported on the heartbeat as `build`, so staff can see which image a server runs.
+      OTOMO_BUILD_TAG: ${OTOMO_GAMESERVER_TAG:?OTOMO_GAMESERVER_TAG is required in deploy/.env}
+    volumes:
+      - ./secrets/service_keys:/run/secrets/service_keys:ro
+    logging: *logging
+    networks: [otomo-net]
+
+  gs-2:
+    <<: *gameserver
+    environment:
+      OTOMO_GS_SERVER_ID: gs-2
+      OTOMO_GS_PORT: "7777"
+      OTOMO_GS_INTERNAL_ADDR: gs-2:7777
+      OTOMO_GS_CAPACITY: "4"
+      OTOMO_ALLOCATOR_URL: http://allocator:8080
+      OTOMO_ALLOCATOR_KEY_FILE: /run/secrets/service_keys/allocator_gameserver.key
+      OTOMO_CONFIG_URL: http://config:8081
+      OTOMO_CONFIG_KEY_FILE: /run/secrets/service_keys/config_gameserver.key
+      # Reported on the heartbeat as `build`, so staff can see which image a server runs.
+      OTOMO_BUILD_TAG: ${OTOMO_GAMESERVER_TAG:?OTOMO_GAMESERVER_TAG is required in deploy/.env}
+
+  # Config owns the config database and the blob tree Patch serves. It follows the
+  # auth pattern: one-shot migrate, then serve, with the migration as a dependency
+  # so serve never sees a half-built schema.
+  config-migrate:
+    image: ${OTOMO_IMAGE_CONFIG:-127.0.0.1:5000/otomo-config:${OTOMO_CONFIG_TAG:?OTOMO_CONFIG_TAG is required in deploy/.env}}
+    build:
+      context: ../services/config
+      additional_contexts:
+        gatepolicy: ../services/gatepolicy
+      args:
+        GIT_SHA: ${OTOMO_CONFIG_TAG:?OTOMO_CONFIG_TAG is required in deploy/.env}
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["migrate"]
+    environment:
+      CONFIG_DATABASE_URL: postgres://config_rw:${CONFIG_RW_PASSWORD:?}@${OTOMO_PG_DIRECT_ADDR:-postgres:5432}/config
+    logging: *logging
+    networks: [otomo-net]
+
+  config:
+    image: ${OTOMO_IMAGE_CONFIG:-127.0.0.1:5000/otomo-config:${OTOMO_CONFIG_TAG:?OTOMO_CONFIG_TAG is required in deploy/.env}}
+    build:
+      context: ../services/config
+      additional_contexts:
+        gatepolicy: ../services/gatepolicy
+      args:
+        GIT_SHA: ${OTOMO_CONFIG_TAG:?OTOMO_CONFIG_TAG is required in deploy/.env}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      config-migrate:
+        condition: service_completed_successfully
+      admin-auth:
+        condition: service_started
+    environment:
+      CONFIG_LISTEN_ADDR: ":8080"
+      CONFIG_METRICS_ADDR: ":9090"
+      # The release bundle, for game servers. A listener of its own rather than a route
+      # on :9090, because that listener is unauthenticated by design and this one is
+      # keyed; nothing routes here and no port publishes it.
+      CONFIG_INTERNAL_ADDR: ":8081"
+      # The D4 key a game server presents. One key per caller role, and this one grants
+      # exactly one route: reading a published release as one artefact.
+      CONFIG_GAMESERVER_KEY_PATH: /run/secrets/service_keys/config_gameserver.key
+      # The key an otomo service presents to read the server-audience configuration it
+      # enforces (the economy loads economy.rules/shop/gacha/tasks this way). A separate role
+      # from the game server's so the two callers can be revoked, audited and rate-limited
+      # apart — not because the content differs: both roles read the same server-audience
+      # bundle, and every container mounts the whole service_keys directory, so the split is
+      # about attribution rather than about one key being safer than the other.
+      CONFIG_SERVICE_KEY_PATH: /run/secrets/service_keys/config_service.key
+      # The ceiling on that artefact, 512 MiB: Cloudflare's cache will not hold a larger
+      # object, and the bundle exists to be cached at the edge. A release over it is
+      # refused, never truncated.
+      CONFIG_BUNDLE_MAX_BYTES: "536870912"
+      CONFIG_DATABASE_URL: postgres://config_rw:${CONFIG_RW_PASSWORD:?}@${OTOMO_PG_ADDR:-postgres:5432}/config
+      CONFIG_DB_MAX_CONNS: "8"
+      # A read replica for the bundle route, which reads only rows that never change (a release
+      # and its namespaces) and falls back to the primary for one the replica has not received.
+      # Defaults to the primary's address, which opens no second pool (design/46 §2).
+      CONFIG_DATABASE_READ_URL: postgres://config_rw:${CONFIG_RW_PASSWORD:?}@${OTOMO_PG_READ_ADDR:-${OTOMO_PG_ADDR:-postgres:5432}}/config
+      CONFIG_DB_READ_MAX_CONNS: "4"
+      # A path inside the shared named volume. Config is the only writer; Patch
+      # mounts the same volume read-only below.
+      CONFIG_BLOB_ROOT: /var/lib/otomo/blobs
+      CONFIG_STAFF_JWKS_URL: http://admin-auth:8080/.well-known/jwks.json
+      CONFIG_STAFF_ISSUER: https://admin-auth.otomo.internal
+      CONFIG_STAFF_AUDIENCE: otomo:staff
+    volumes:
+      - blobs:/var/lib/otomo/blobs
+      # Read-only: Config accepts the game servers' key, it does not write one.
+      - ./secrets/service_keys:/run/secrets/service_keys:ro
+    logging: *logging
+    networks: [otomo-net]
+
+  # Patch reads the config database as the read-only patch_ro role and serves the
+  # same blob tree it does not own. No migrate: it owns no schema, so it waits on
+  # config-migrate instead.
+  # Patch owns exactly one schema — the recording index — and this applies it. It is a
+  # one-shot on the same image, reading only PATCH_RECORDINGS_DATABASE_URL, so it runs
+  # before the volume is mounted or any key is generated (services/patch/README.md).
+  patch-migrate:
+    image: ${OTOMO_IMAGE_PATCH:-127.0.0.1:5000/otomo-patch:${OTOMO_PATCH_TAG:?OTOMO_PATCH_TAG is required in deploy/.env}}
+    build:
+      context: ../services/patch
+      args:
+        GIT_SHA: ${OTOMO_PATCH_TAG:?OTOMO_PATCH_TAG is required in deploy/.env}
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["migrate"]
+    environment:
+      PATCH_RECORDINGS_DATABASE_URL: postgres://patch_rw:${PATCH_RW_PASSWORD:?}@${OTOMO_PG_DIRECT_ADDR:-postgres:5432}/patch?sslmode=disable
+    logging: *logging
+    networks: [otomo-net]
+
+  patch:
+    image: ${OTOMO_IMAGE_PATCH:-127.0.0.1:5000/otomo-patch:${OTOMO_PATCH_TAG:?OTOMO_PATCH_TAG is required in deploy/.env}}
+    build:
+      context: ../services/patch
+      args:
+        GIT_SHA: ${OTOMO_PATCH_TAG:?OTOMO_PATCH_TAG is required in deploy/.env}
+    restart: unless-stopped
+    depends_on:
+      # Config first, always: the first container to mount the empty `blobs` volume
+      # decides its ownership. Config's image ships /var/lib/otomo/blobs owned by
+      # nonroot, so Docker copies that in; Patch's image has no such directory, and a
+      # volume Patch created first would be root-owned and unwritable for Config.
+      config:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+      config-migrate:
+        condition: service_completed_successfully
+      admin-auth:
+        condition: service_started
+      patch-migrate:
+        condition: service_completed_successfully
+    environment:
+      PATCH_LISTEN_ADDR: ":8080"
+      PATCH_METRICS_ADDR: ":9090"
+      # patch_ro can read config and write nothing; that is the role's whole
+      # point (postgres/init/01-provision.sh:67), so the DSN names it and the
+      # database it cannot own.
+      PATCH_DATABASE_URL: postgres://patch_ro:${PATCH_RO_PASSWORD:?}@${OTOMO_PG_ADDR:-postgres:5432}/config
+      # The release listener's LISTEN connection, straight to Postgres: through a transaction
+      # pooler a LISTEN is accepted and never delivers (design/46 §2).
+      PATCH_DB_MAX_CONNS: "4"
+      PATCH_DATABASE_DIRECT_URL: postgres://patch_ro:${PATCH_RO_PASSWORD:?}@${OTOMO_PG_DIRECT_ADDR:-postgres:5432}/config
+      PATCH_BLOB_ROOT: /var/lib/otomo/blobs
+      PATCH_STAFF_JWKS_URL: http://admin-auth:8080/.well-known/jwks.json
+      PATCH_STAFF_ISSUER: https://admin-auth.otomo.internal
+      PATCH_STAFF_AUDIENCE: otomo:staff
+      # CF-3: the server manifest and its blobs, for Session's rules
+      # loader. A separate listener that no gateway routes to and no port publishes,
+      # and every route on it needs the D4 key Session presents.
+      PATCH_INTERNAL_ADDR: ":8081"
+      PATCH_SESSION_KEY_PATH: /run/secrets/service_keys/patch_session.key
+      # R42: the same listener serves ops each channel's update policy.
+      PATCH_OPS_KEY_PATH: /run/secrets/service_keys/patch_ops.key
+      # The Matchmaker reads the same server manifest and blobs, for matchmaking.rules
+      # (03-matchmaker §8.1), with a key of its own.
+      PATCH_MATCHMAKER_KEY_PATH: /run/secrets/service_keys/patch_matchmaker.key
+      # Chat reads them too, for chat.rules, with a key of its own.
+      PATCH_CHAT_KEY_PATH: /run/secrets/service_keys/patch_chat.key
+      # Recorded content: a game server uploads and deletes recordings with this key, on the
+      # internal listener. A player fetches them with a normal player token, so the player
+      # domain is configured here too — as auth's exported JWKS file, never a URL (01-auth
+      # §5.2, and check-compose.sh enforces it).
+      PATCH_GAMESERVER_KEY_PATH: /run/secrets/service_keys/patch_gameserver.key
+      # patch_rw owns this database; it is Patch's own, not Config's, so the release path
+      # stays read-only.
+      PATCH_RECORDINGS_DATABASE_URL: postgres://patch_rw:${PATCH_RW_PASSWORD:?}@${OTOMO_PG_ADDR:-postgres:5432}/patch?sslmode=disable
+      PATCH_RECORDINGS_DB_MAX_CONNS: "4"
+      PATCH_RECORDING_ROOT: /var/lib/otomo/recordings
+      # 64 MiB per recording. A larger one is refused with recording_too_large rather than
+      # chunked; a replay is megabytes, and the cap is what bounds one request's disk.
+      PATCH_RECORDING_MAX_BYTES: "67108864"
+      PATCH_PLAYER_JWKS_FILE: /run/secrets/jwks/player_jwks.json
+      PATCH_PLAYER_ISSUER: https://auth.otomo.internal
+      PATCH_PLAYER_AUDIENCE: otomo:player
+      # Peer-hosted matches: the host's client uploads its own replay (PUT /patch/v1/recordings/{id}).
+      # Patch asks the Allocator whether the caller hosted the match and the Matchmaker who was in
+      # it, each with a key of its own; a missing key file leaves the upload off (a warning at
+      # start-up) rather than accepting an unchecked one. Re-run deploy/scripts/generate-secrets.sh
+      # to create allocator_patch.key, matchmaker_patch.key and patch_auth.key on an older host.
+      PATCH_ALLOCATOR_URL: http://allocator:8080
+      PATCH_ALLOCATOR_KEY_FILE: /run/secrets/service_keys/allocator_patch.key
+      PATCH_MATCHMAKER_URL: http://matchmaker:8081
+      PATCH_MATCHMAKER_KEY_FILE: /run/secrets/service_keys/matchmaker_patch.key
+      # 8 MiB per player upload (the server route's 64 MiB above stays for game servers), kept
+      # for 30 days unless pinned, reported or in a curated list, and at most 10 GiB in all.
+      PATCH_PLAYER_RECORDING_MAX_BYTES: "8388608"
+      PATCH_RECORDING_RETENTION: 30d
+      # Recordings a game server uploaded have never expired; keep it that way unless an operator opts in.
+      PATCH_RECORDING_RETENTION_SERVER: "0"
+      # History rows the same sweep prunes (design/41): resolved reports and past days' upload
+      # counters; the staff moderation log is kept.
+      PATCH_RETENTION_RESOLVED_REPORTS: 180d
+      PATCH_RETENTION_UPLOAD_QUOTA: 30d
+      PATCH_RECORDING_DISK_CAP: "10737418240"
+      # Auth's account-erasure hook (DELETE /internal/patch/player/{id}/recordings) admits this key.
+      PATCH_AUTH_KEY_PATH: /run/secrets/service_keys/patch_auth.key
+      # CDN (docs/guide/cdn.md). Empty PATCH_CDN_ENDPOINT, the default, leaves Patch as the
+      # content service. Set the endpoint, bucket and public address in deploy/.env and put
+      # cdn_access_key and cdn_secret_key in deploy/secrets/cdn/.
+      PATCH_CDN_ENDPOINT: ${PATCH_CDN_ENDPOINT:-}
+      PATCH_CDN_BUCKET: ${PATCH_CDN_BUCKET:-}
+      PATCH_CDN_PUBLIC_BASE: ${PATCH_CDN_PUBLIC_BASE:-}
+      PATCH_CDN_CHANNELS: ${PATCH_CDN_CHANNELS:-live}
+      PATCH_CDN_REDIRECT: ${PATCH_CDN_REDIRECT:-true}
+      PATCH_CDN_ACCESS_KEY_FILE: ${PATCH_CDN_ENDPOINT:+/run/secrets/cdn/cdn_access_key}
+      PATCH_CDN_SECRET_KEY_FILE: ${PATCH_CDN_ENDPOINT:+/run/secrets/cdn/cdn_secret_key}
+      # `touch deploy/secrets/cdn/disable` on the host stops CDN redirects within seconds, no
+      # restart (the image has no shell, so the switch is a file on the read-only mount; the check runs every 5 s).
+      PATCH_CDN_DISABLE_FILE: /run/secrets/cdn/disable
+    volumes:
+      # Read-only: Patch serves what Config wrote and must not be able to change
+      # a release.
+      - blobs:/var/lib/otomo/blobs:ro
+      - ./secrets/cdn:/run/secrets/cdn:ro
+      # Read-write, and the only writable volume Patch has: recordings are produced at
+      # runtime and have to land somewhere.
+      - recordings:/var/lib/otomo/recordings
+      - ./secrets/service_keys:/run/secrets/service_keys:ro
+      # Auth's exported player keys, read-only: the trust root for the two player-facing
+      # recording routes.
+      - ./secrets/jwks:/run/secrets/jwks:ro
+    logging: *logging
+    networks: [otomo-net]
+
+  # Dashboard is a thin query layer. Prometheus and Loki are the observability stack below;
+  # until then the two upstream URLs name the services they will have, and the
+  # Dashboard degrades the panels that need them by design rather than refusing
+  # to start (services/dashboard/README.md:99).
+  dashboard:
+    image: ${OTOMO_IMAGE_DASHBOARD:-127.0.0.1:5000/otomo-dashboard:${OTOMO_DASHBOARD_TAG:?OTOMO_DASHBOARD_TAG is required in deploy/.env}}
+    build:
+      context: ../services/dashboard
+      args:
+        GIT_SHA: ${OTOMO_DASHBOARD_TAG:?OTOMO_DASHBOARD_TAG is required in deploy/.env}
+    restart: unless-stopped
+    depends_on:
+      admin-auth:
+        condition: service_started
+      # The stores behind its two upstream URLs. `service_started`,
+      # not `service_healthy`: Prometheus and Loki are not part of the Dashboard's
+      # readiness by design (services/dashboard/README.md "Readiness"), so a store
+      # that is slow to come up must not hold the Dashboard out of rotation.
+      prometheus:
+        condition: service_started
+      loki:
+        condition: service_started
+    environment:
+      DASHBOARD_LISTEN_ADDR: ":8080"
+      DASHBOARD_METRICS_ADDR: ":9090"
+      DASHBOARD_STAFF_JWKS_URL: http://admin-auth:8080/.well-known/jwks.json
+      DASHBOARD_STAFF_ISSUER: https://admin-auth.otomo.internal
+      DASHBOARD_STAFF_AUDIENCE: otomo:staff
+      DASHBOARD_PROMETHEUS_URL: http://prometheus:9090
+      DASHBOARD_LOKI_URL: http://loki:3100
+      # Comma-separated name=url pairs; the prober polls <url>/readyz. Only
+      # services defined in this file are listed, and admin_auth's underscore
+      # name is the one the grammar accepts (the service DNS name keeps the
+      # hyphen).
+      DASHBOARD_TARGETS: auth=http://auth:9090,admin-auth=http://admin-auth:9090,config=http://config:9090,patch=http://patch:9090,session=http://session:9090,gateway=http://gateway:9090,gateway_dev=http://gateway_dev:9090,dashboard=http://dashboard:9090,allocator=http://allocator:9090,gameplay-proxy=http://gameplay-proxy:9090,ops=http://ops:9090,matchmaker=http://matchmaker:9090
+      # The game-server release view (GET /api/admin/dashboard/gameservers). The
+      # Allocator is read on its internal listener with the dashboard role key. The
+      # channel head release id is read from Patch's PUBLIC listener with the caller's
+      # own staff token (live needs none): ops' internal admin listener verifies no
+      # token, so only gateway_dev may talk to it. Query-time only, so neither is part
+      # of readiness.
+      # Ops's audit trail, read through gateway_dev with the caller's token: only the edge holds
+      # ops's role keys (check-compose rule 13), and it swaps the token for its role's key.
+      DASHBOARD_OPS_URL: http://gateway_dev:8080
+      DASHBOARD_ALLOCATOR_URL: http://allocator:8080
+      DASHBOARD_ALLOCATOR_KEY_PATH: /run/secrets/service_keys/allocator_dashboard.key
+      DASHBOARD_PATCH_URL: http://patch:8080
+      # Required, with no default: a host that forgot it would compare live servers
+      # against the staging head and show them all as behind (or current) with no sign
+      # that the comparison was against the wrong channel.
+      DASHBOARD_GAMESERVER_CHANNEL: ${OTOMO_CONFIG_CHANNEL:?OTOMO_CONFIG_CHANNEL is required, select a build profile}
+    volumes:
+      - ./secrets/service_keys:/run/secrets/service_keys:ro
+    logging: *logging
+    networks: [otomo-net]
+
+  # The staff SPA. It publishes nothing: gateway_dev fronts it at /admin/ on the
+  # loopback interface, and the staff plane is never internet-reachable.
+  admin-ui:
+    image: ${OTOMO_IMAGE_ADMINUI:-127.0.0.1:5000/otomo-adminui:${OTOMO_ADMINUI_TAG:?OTOMO_ADMINUI_TAG is required in deploy/.env}}
+    build:
+      context: ../services/adminui
+    restart: unless-stopped
+    # No ports, and no environment: gateway_dev fronts this service at /admin/
+    # and addresses it as admin-ui:8080. nginxinc/nginx-unprivileged is the
+    # non-root variant, which serves on 8080 because it cannot bind port 80
+    # (services/adminui/README.md:102).
+    #
+    # env.json is the one piece of configuration, and it is rendered from the build profile by
+    # scripts/profile.sh (up.sh and release.sh run it first): the image itself ships no environment
+    # and refuses to start without one, so this mount is what tells it which deployment it is.
+    volumes:
+      - ./.rendered/env.json:/usr/share/nginx/html/admin/env.json:ro
+    logging: *logging
+    networks: [otomo-net]
+
+  gateway:
+    image: ${OTOMO_IMAGE_GATEWAY:-127.0.0.1:5000/otomo-gateway:${OTOMO_GATEWAY_TAG:?OTOMO_GATEWAY_TAG is required in deploy/.env}}
+    build:
+      context: ../services/gateway
+      additional_contexts:
+        gatepolicy: ../services/gatepolicy
+      args:
+        GIT_SHA: ${OTOMO_GATEWAY_TAG:?OTOMO_GATEWAY_TAG is required in deploy/.env}
+    restart: unless-stopped
+    depends_on:
+      auth:
+        condition: service_started
+      admin-auth:
+        condition: service_started
+      session:
+        condition: service_started
+      # Optional (profile `matchmaker`): started first when it runs, and not needed to start
+      # when it does not. Its routes then answer 404 not_available.
+      matchmaker:
+        condition: service_started
+        required: false
+    environment:
+      GATEWAY_LISTEN_ADDR: ":8080"
+      GATEWAY_METRICS_ADDR: ":9090"
+      # The player domain's keys are the file services/auth exports into
+      # ./secrets/jwks, mounted read-only below, so this half of /readyz is green
+      # once auth has written it. Never a URL: anything on otomo-net could answer
+      # as auth:8080 (01-auth §5.2); check-compose.sh fails on *_PLAYER_JWKS_URL.
+      GATEWAY_PLAYER_JWKS_FILE: /run/secrets/jwks/player_jwks.json
+      GATEWAY_PLAYER_ISSUER: https://auth.otomo.internal
+      GATEWAY_PLAYER_AUDIENCE: otomo:player
+      # The staff domain is admin-auth, in this stack. The JWKS client retries in
+      # the background, so an admin-auth that is briefly down leaves the process
+      # serving with /readyz at 503 rather than in a boot loop
+      # (services/gateway/internal/authn/jwks.go:105).
+      GATEWAY_STAFF_JWKS_URL: http://admin-auth:8080/.well-known/jwks.json
+      GATEWAY_STAFF_ISSUER: https://admin-auth.otomo.internal
+      GATEWAY_STAFF_AUDIENCE: otomo:staff
+      # Every route's target must parse at startup or the process exits, so these
+      # are set from the start even where the service does not exist yet: a
+      # request to a missing upstream is a 502, which is visible and diagnosable,
+      # whereas a missing variable is a boot loop. The optional services (profiles economy,
+      # chat, matchmaker, allocator, telemetry) are named whether or not their profile is on:
+      # a host that left one off answers 404 not_available on its routes, because the gateway
+      # turns "name does not resolve / connection refused" into that for those upstreams only
+      # (services/gateway/internal/proxy, optionalUpstreams; docs/architecture/optional-services.md).
+      # Auth by its otomo-gateway alias, not `auth`: only connections over that network
+      # come from the range auth trusts with X-Forwarded-For (see the network's comment).
+      # Per-client-IP rate limits (services/gateway/README.md). Players behind one address (a
+      # school, a shared flat) share every bucket, so a deployment whose players often share
+      # one raises these in .env. Unset, the gateway's own defaults apply.
+      GATEWAY_RATE_LIMIT_RPS: ${GATEWAY_RATE_LIMIT_RPS:-20}
+      GATEWAY_RATE_LIMIT_BURST: ${GATEWAY_RATE_LIMIT_BURST:-40}
+      GATEWAY_LOGIN_RATE_LIMIT_RPS: ${GATEWAY_LOGIN_RATE_LIMIT_RPS:-5}
+      GATEWAY_LOGIN_RATE_LIMIT_BURST: ${GATEWAY_LOGIN_RATE_LIMIT_BURST:-10}
+      GATEWAY_MATCH_RATE_LIMIT_RPS: ${GATEWAY_MATCH_RATE_LIMIT_RPS:-10}
+      GATEWAY_MATCH_RATE_LIMIT_BURST: ${GATEWAY_MATCH_RATE_LIMIT_BURST:-40}
+      GATEWAY_UPSTREAM_AUTH_URL: http://auth-via-gateway:8080
+      GATEWAY_UPSTREAM_PATCH_URL: http://patch:8080
+      GATEWAY_UPSTREAM_SESSION_URL: http://session:8080
+      GATEWAY_UPSTREAM_ECONOMY_URL: http://economy:8080
+      # The optional telemetry service (profile `telemetry`): POST /api/player/telemetry/{batch,crash}.
+      # Named whether or not the profile is on, for the reason above: a host that left it off answers
+      # 404 not_available on these two routes (the gateway turns "cannot connect" into that for this upstream
+      # only), so an SDK stops retrying, and it sends nothing until a game turns consent on anyway.
+      GATEWAY_UPSTREAM_TELEMETRY_URL: http://telemetry:8080
+      # Chat's player listener (:8080, /api/player/chat/v1/...: team chat). Its internal listener on
+      # :8081 is the adapters' and is not named here and must never be. Chat is not a dependency
+      # of the gateway: with the profile off a chat request is a 404 not_available, and a gateway with no chat
+      # upstream at all (this variable unset in an older environment) answers 404 not_found for
+      # /api/player/chat/ and nothing else changes.
+      GATEWAY_UPSTREAM_CHAT_URL: ${GATEWAY_UPSTREAM_CHAT_URL:-http://chat:8080}
+      # The matchmaker's public listener (:8080, the player API at /api/player/match). Its internal
+      # listener on :8081 is not named here and must never be: it is the Allocator's and a game
+      # server's surface, admitted by service key only.
+      GATEWAY_UPSTREAM_MATCHMAKER_URL: http://matchmaker:8080
+      # The Allocator, for ONE route only: GET /p2p/v1/placement-keys, the public placement-claim
+      # keys a peer-hosted match's host and players verify tickets and the signed roster with.
+      # Every other Allocator route is service-key only and no gateway route names it.
+      GATEWAY_UPSTREAM_ALLOCATOR_URL: http://allocator:8080
+      GATEWAY_READ_TIMEOUT: 10s
+      GATEWAY_WRITE_TIMEOUT: 30s
+      GATEWAY_IDLE_TIMEOUT: 120s
+      # The edge's fixed addresses on otomo-edge, and nothing else. Only from
+      # there is X-Forwarded-For believed (rightmost entry), so players behind the
+      # edge get their own rate-limit buckets and nobody else can spoof one.
+      # 172.31.250.2 is `edge` (TLS mode); 172.31.250.3 is `edge-proxy`
+      # (behind-proxy mode, the `tunnel` profile). Both are listed because the two
+      # listen modes forward the same header from a different container, and the
+      # profile an operator picks is a deploy-time choice, not a change here. A
+      # tunnel run whose address were missing would still answer every request and
+      # silently charge every player to the front's address - one rate-limit
+      # bucket for the world, and auth's account-creation quota spent by the
+      # first few players.
+      GATEWAY_TRUSTED_PROXIES: 172.31.250.2,172.31.250.3
+      # The ops gates (02-ops-gates R35, R59). With no snapshot the gate is
+      # unarmed and allows, so this gateway does not depend on ops to start or serve.
+      GATE_SNAPSHOT_URL: http://ops:8081/internal/ops/snapshot
+      GATE_SERVICE_KEY_PATH: /run/secrets/service_keys/ops_gateway.key
+      GATE_ENFORCE_CLIENT_VERSION: ${GATE_ENFORCE_CLIENT_VERSION:-off}
+      GATE_ENFORCE_MAINTENANCE: ${GATE_ENFORCE_MAINTENANCE:-off}
+    ports:
+      # Loopback by default, like gateway_dev below. GATEWAY_BIND_ADDR and
+      # GATEWAY_PORT are .env variables; nothing else in this file moves. The edge
+      # does not use this port (it reaches `gateway:8080` over otomo-edge); the
+      # login smoke test, the host-side default of the release smoke and a host
+      # with no edge do. A host port can be held by one container only, so running
+      # several copies drops it with compose.gateway-scale.yaml (deploy/docs/SCALING.md).
+      - "${GATEWAY_BIND_ADDR:-127.0.0.1}:${GATEWAY_PORT:-8080}:8080"
+    volumes:
+      - ./secrets/jwks:/run/secrets/jwks:ro
+      - ./secrets/service_keys:/run/secrets/service_keys:ro
+    # No healthcheck: distroless, as above. Note that /healthz and /readyz are on
+    # the metrics listener, not on :8080 - the public listener carries routes only
+    # (services/gateway_dev/internal/server/server.go:105). :9090 is deliberately
+    # not published, and there is no shell to `compose exec` into, so reach it with
+    # a throwaway container on otomo-net, which is what deploy/scripts/up.sh does.
+    logging: *logging
+    # No fixed address anywhere, so `--scale gateway=N` works: the edges reach the
+    # copies by name (nginx re-resolves `gateway` every 10s), and auth trusts the
+    # client address they forward on /auth/ from otomo-gateway's range
+    # (AUTH_TRUSTED_PROXIES, 01-auth R25), not from one address.
+    networks:
+      otomo-net: {}
+      otomo-edge: {}
+      otomo-gateway: {}
+
+  # The public edge: TLS for the player gateway and the wiki sites.
+  # Opt-in with COMPOSE_PROFILES=edge in deploy/.env, on the one host that owns
+  # the public name. Its certificate is issued and renewed by the host's certbot
+  # (deploy/edge/certbot.sh), never by this container, so restarts cannot spend
+  # Let's Encrypt quota. Until the certificate exists it runs in bootstrap mode:
+  # ACME challenges on :80, 503 for everything else.
+  edge:
+    image: ${OTOMO_IMAGE_EDGE:-127.0.0.1:5000/otomo-edge:${OTOMO_EDGE_TAG:?OTOMO_EDGE_TAG is required in deploy/.env}}
+    build:
+      context: ../services/edge
+    profiles: [edge]
+    restart: unless-stopped
+    depends_on:
+      gateway:
+        condition: service_started
+    environment:
+      EDGE_LISTEN_MODE: tls
+      EDGE_SERVER_NAME: ${OTOMO_PUBLIC_HOST:?OTOMO_PUBLIC_HOST is required, select a build profile}
+      EDGE_GATEWAY_URL: http://gateway:8080
+      EDGE_DOCS_URL: http://wiki-docs:8080
+      EDGE_SITE_URL: ${EDGE_SITE_URL:-}
+    ports:
+      # The only public TCP ports in the stack. Docker publishes past ufw, so
+      # the matching ufw rules (deploy/edge/README.md) document intent rather
+      # than enforce it.
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - ${EDGE_ACME_WEBROOT:-/var/lib/otomo-edge/acme}:/var/www/acme:ro
+    logging: *logging
+    networks:
+      otomo-edge:
+        ipv4_address: 172.31.250.2
+
+  # The same edge image for a host whose 80/443 are not its own: a front
+  # terminates TLS and speaks plain HTTP to this container on :8080, so nothing is
+  # published, no certificate is needed and no ACME path exists. Every policy of
+  # the TLS vhost is still applied (see services/edge/templates/behind-proxy.conf),
+  # and the client address is the front's header, believed only from
+  # EDGE_TRUSTED_FRONTS. deploy/docs/EDGE-FRONTS.md is the runbook.
+  #
+  # Profiles are the whole of the choice, and it is one or the other, never both:
+  #
+  #   COMPOSE_PROFILES=edge     this host owns 80/443 and terminates TLS itself
+  #   COMPOSE_PROFILES=tunnel   a front (Cloudflare Tunnel, Tailscale Funnel) does
+  #
+  # Both together would answer the same public name twice and leave 80/443
+  # published on a host that cannot use them - the exposure this mode exists to
+  # avoid. `check-compose.sh` fails when COMPOSE_PROFILES names both.
+  edge-proxy:
+    image: ${OTOMO_IMAGE_EDGE:-127.0.0.1:5000/otomo-edge:${OTOMO_EDGE_TAG:?OTOMO_EDGE_TAG is required in deploy/.env}}
+    build:
+      context: ../services/edge
+    profiles: [tunnel]
+    restart: unless-stopped
+    depends_on:
+      gateway:
+        condition: service_started
+    environment:
+      EDGE_LISTEN_MODE: behind-proxy
+      EDGE_HTTP_PORT: "8080"
+      # The public name, as for the TLS edge: the vhost's server_name and what the
+      # logs call this host. The front is what players resolve, so this has to be
+      # that name (OTOMO_PUBLIC_HOST), not the container's.
+      EDGE_SERVER_NAME: ${OTOMO_PUBLIC_HOST:?OTOMO_PUBLIC_HOST is required, select a build profile}
+      EDGE_GATEWAY_URL: http://gateway:8080
+      EDGE_DOCS_URL: http://wiki-docs:8080
+      EDGE_SITE_URL: ${EDGE_SITE_URL:-}
+      # Which peers may name the client: the public tier, which holds the
+      # Cloudflare connector below (.4) and, for Tailscale Funnel, the host's own
+      # dial into the network (the gateway address). A player is not in it. Narrow
+      # this to the front's one address where you know it (EDGE-FRONTS.md).
+      EDGE_TRUSTED_FRONTS: 172.31.250.0/28
+    logging: *logging
+    networks:
+      otomo-edge:
+        ipv4_address: 172.31.250.3
+
+  # Refuses to start the tunnel profile on an empty token, with a message that
+  # names the fix. Compose's `${VAR:?}` cannot do this job: Compose interpolates
+  # every service before it filters by profile, so a required variable would fail
+  # `up` on the hosts that run the `edge` profile and never set a tunnel token.
+  # This one-shot uses the edge image (already built, and it has a shell), takes
+  # no network and stops the profile with exit 1 before the connector starts.
+  cloudflared-token-check:
+    image: ${OTOMO_IMAGE_EDGE:-127.0.0.1:5000/otomo-edge:${OTOMO_EDGE_TAG:?OTOMO_EDGE_TAG is required in deploy/.env}}
+    profiles: [tunnel]
+    restart: "no"
+    network_mode: none
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        test -n "$$TUNNEL_TOKEN" || {
+          echo "cloudflared: CLOUDFLARE_TUNNEL_TOKEN is empty in deploy/.env." >&2
+          echo "  Put the tunnel token there, 0600: Zero Trust > Networks > Tunnels >" >&2
+          echo "  your tunnel > Configure > Install connector. Then retry." >&2
+          echo "  deploy/docs/EDGE-FRONTS.md, Cloudflare Tunnel, step 4." >&2
+          exit 1
+        }
+    environment:
+      # Named for cloudflared, which reads TUNNEL_TOKEN from its environment.
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    logging: *logging
+
+  # The Cloudflare Tunnel connector for the `tunnel` profile. It dials out to
+  # Cloudflare over QUIC, so it publishes nothing and needs no inbound port at all;
+  # its ingress (public hostname -> http://edge-proxy:8080) lives in the Cloudflare
+  # dashboard, not here. 172.31.250.4 is what `edge-proxy` sees as the peer, which
+  # is inside its EDGE_TRUSTED_FRONTS.
+  #
+  # The image is pinned: a moving connector tag is a remote change to what this
+  # stack runs. Upgrade it like any other image, deliberately.
+  cloudflared:
+    image: cloudflare/cloudflared:2026.10.4
+    profiles: [tunnel]
+    restart: unless-stopped
+    depends_on:
+      cloudflared-token-check:
+        condition: service_completed_successfully
+      edge-proxy:
+        condition: service_started
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    logging: *logging
+    networks:
+      otomo-edge:
+        ipv4_address: 172.31.250.4
+
+  # The wiki sites (design/16-wiki-service.md): static sites built by
+  # services/wiki from a content directory, served by unprivileged nginx on the
+  # public tier only. wiki-docs is the technical wiki (this repo's docs/, at
+  # /docs/); wiki-site is the optional site at / whose content lives in the
+  # game's own repository (SITE_CONTENT_DIR), redeployed by deploy/site/.
+  wiki-docs:
+    image: ${OTOMO_IMAGE_WIKI_DOCS:-127.0.0.1:5000/otomo-wiki-docs:${OTOMO_WIKI_DOCS_TAG:?OTOMO_WIKI_DOCS_TAG is required in deploy/.env}}
+    build:
+      context: ../services/wiki
+      additional_contexts:
+        content: ../docs
+      args:
+        BASE_PATH: /docs/
+    profiles: [edge]
+    restart: unless-stopped
+    logging: *logging
+    networks: [otomo-edge]
+
+  wiki-site:
+    image: ${OTOMO_IMAGE_WIKI_SITE:-127.0.0.1:5000/otomo-wiki-site:${OTOMO_WIKI_SITE_TAG:?OTOMO_WIKI_SITE_TAG is required in deploy/.env}}
+    build:
+      context: ../services/wiki
+      additional_contexts:
+        # The example keeps `compose config` valid on hosts without a site.
+        content: ${SITE_CONTENT_DIR:-../services/wiki/example}
+      args:
+        BASE_PATH: /
+    profiles: [site]
+    restart: unless-stopped
+    logging: *logging
+    networks: [otomo-edge]
+    volumes:
+      # Large media (trailer, clips) lives on the host, not in git or the image.
+      - ${SITE_MEDIA_DIR:-./site-media}:/usr/share/nginx/html/media:ro
+      # The game download: a game's client CI job writes <game>-win64-<version>-<sha>.zip and
+      # latest.json here (the site's /download/ page reads /downloads/latest.json) and keeps
+      # the newest two zips. Read-only in the container; the job writes on the host.
+      - ${SITE_DOWNLOADS_DIR:-./site-downloads}:/usr/share/nginx/html/downloads:ro
+
+  gateway_dev:
+    image: ${OTOMO_IMAGE_GATEWAY_DEV:-127.0.0.1:5000/otomo-gateway_dev:${OTOMO_GATEWAY_DEV_TAG:?OTOMO_GATEWAY_DEV_TAG is required in deploy/.env}}
+    build:
+      context: ../services/gateway_dev
+      additional_contexts:
+        gatepolicy: ../services/gatepolicy
+      args:
+        GIT_SHA: ${OTOMO_GATEWAY_DEV_TAG:?OTOMO_GATEWAY_DEV_TAG is required in deploy/.env}
+    restart: unless-stopped
+    depends_on:
+      admin-auth:
+        condition: service_started
+      admin-ui:
+        condition: service_started
+      ops:
+        condition: service_started
+    environment:
+      GATEWAY_DEV_LISTEN_ADDR: ":8080"
+      GATEWAY_DEV_METRICS_ADDR: ":9090"
+      GATEWAY_STAFF_JWKS_URL: http://admin-auth:8080/.well-known/jwks.json
+      GATEWAY_STAFF_ISSUER: https://admin-auth.otomo.internal
+      GATEWAY_STAFF_AUDIENCE: otomo:staff
+      # The upstream names are the ones services/gateway_dev/.env.example fixes.
+      # admin-ui is at :8080 because nginx-unprivileged cannot bind 80.
+      #
+      # adminauth serves both /admin-auth/* and /api/admin/users*, and is in
+      # this file now, so its URL is the fixed service name.
+      GATEWAY_DEV_UPSTREAM_ADMINAUTH_URL: http://admin-auth:8080
+      GATEWAY_DEV_UPSTREAM_ADMINUI_URL: http://admin-ui:8080
+      GATEWAY_DEV_UPSTREAM_CONFIG_URL: http://config:8080
+      GATEWAY_DEV_UPSTREAM_DASHBOARD_URL: http://dashboard:8080
+      GATEWAY_DEV_UPSTREAM_PATCH_URL: http://patch:8080
+      GATEWAY_DEV_UPSTREAM_SESSION_URL: http://session:8080
+      # The optional telemetry service's staff routes (/api/admin/telemetry/*), on its public listener;
+      # 404 not_available when the profile is off (the proxy treats "cannot connect" to this upstream
+      # as not deployed, as the gateway does), 502 when it runs and fails.
+      GATEWAY_DEV_UPSTREAM_TELEMETRY_URL: http://telemetry:8080
+      # The optional AI egress service's staff routes (/api/admin/ai/*), on its public listener; 404
+      # not_available when the profile is off, as for telemetry.
+      GATEWAY_DEV_UPSTREAM_AI_EGRESS_URL: http://ai-egress:8080
+      # The optional fleet service (profile `fleet`, design/40): the console's Fleet page. 404
+      # not_available with the profile off, which the page shows as a single-region install.
+      GATEWAY_DEV_UPSTREAM_FLEET_URL: http://fleet:8080
+      # ops's admin API is on its INTERNAL listener, :8081 - the public one
+      # (:8080) serves 404 to everything in M2, and pointing here would turn
+      # every maintenance call into a 404. check-compose.sh pins this value.
+      GATEWAY_DEV_UPSTREAM_ECONOMY_URL: http://economy:8080
+      GATEWAY_DEV_UPSTREAM_OPS_URL: http://ops:8081
+      # The keys this edge presents to ops for the caller's own staff role
+      # (services/gateway_dev/internal/rolekey). ops authenticates by key, not by
+      # token, so the edge swaps the browser's token for the key matching the role
+      # it verified; the same three files ops reads under OPS_ADMIN_KEY_PATHS.
+      GATEWAY_DEV_OPS_ADMIN_KEY_PATHS: viewer=/run/secrets/service_keys/ops_admin_viewer.key,live_ops=/run/secrets/service_keys/ops_admin_live_ops.key,admin=/run/secrets/service_keys/ops_admin_admin.key
+      GATEWAY_DEV_READ_TIMEOUT: 10s
+      GATEWAY_DEV_WRITE_TIMEOUT: 30s
+      GATEWAY_DEV_IDLE_TIMEOUT: 120s
+      # Which environment this edge is, from the build profile (dev, staging or
+      # production). GET /api/admin/env answers it, and the admin UI trusts that answer
+      # over the environment list it chose from.
+      GATEWAY_DEV_ENVIRONMENT: ${OTOMO_ENVIRONMENT:?OTOMO_ENVIRONMENT is required, select a build profile}
+      # Other environments this console can operate (services/gateway_dev, internal/envrelay).
+      # Unset, the default, is single environment mode: no /env/ routes, exactly as before.
+      # To use it, copy environments.example.yaml to environments/environments.yaml and set
+      # this in deploy/.env to /etc/otomo/environments/environments.yaml. See
+      # docs/ADMIN-ACCESS.md, "Operating more than one environment".
+      GATEWAY_DEV_ENVIRONMENTS_FILE: ${GATEWAY_DEV_ENVIRONMENTS_FILE:-}
+      # The MCP service of the `agent` profile. Empty (the default) routes nothing: /mcp
+      # answers 404. Set OTOMO_MCP_UPSTREAM_URL=http://mcp:8765 in deploy/.env to route it.
+      GATEWAY_DEV_UPSTREAM_MCP_URL: ${OTOMO_MCP_UPSTREAM_URL:-}
+    volumes:
+      # Read-only, and only for the ops admin keys: this is the one credential
+      # the edge presents on a caller's behalf.
+      - ./secrets/service_keys:/run/secrets/service_keys:ro
+      # The relay's registry. A DIRECTORY, not the file: Compose turns a missing file
+      # mount into a directory with the file's name, which would then refuse the real
+      # file when it arrives. The directory may be empty or absent; nothing reads it
+      # unless GATEWAY_DEV_ENVIRONMENTS_FILE names a file in it. Read-only, and it holds
+      # addresses only, no secret.
+      - ./environments:/etc/otomo/environments:ro
+    ports:
+      # Loopback only: see the note at the top of this file.
+      - "127.0.0.1:${GATEWAY_DEV_PORT:-8090}:8080"
+    logging: *logging
+    networks: [otomo-net]
+
+  # The MCP service for agents (docs/guide/agents.md, "Persistent agent access"). OFF by
+  # default: it starts only with `--profile agent`, and gateway_dev routes /mcp to it only
+  # when OTOMO_MCP_UPSTREAM_URL=http://mcp:8765 is set in deploy/.env.
+  #
+  # It holds no credential of its own. Every caller sends its own service-account secret
+  # as the bearer; the service exchanges it with admin-auth (through gateway_dev) and
+  # acts as that caller with that account's role and scopes, so the edge, Config and
+  # every other service judge the caller, never this container. It publishes no port and
+  # is reached only through gateway_dev, which holds the login rate limit on /mcp. It is
+  # read-only unless OTOMO_MCP_ALLOW_WRITES=1 (a propose-only account then opens
+  # proposals; direct publishes stay refused by the account's scope either way).
+  mcp:
+    image: ${OTOMO_IMAGE_MCP:-127.0.0.1:5000/otomo-mcp:${OTOMO_MCP_TAG:-local}}
+    profiles: [agent]
+    build:
+      context: ../services/cli
+    restart: unless-stopped
+    depends_on:
+      gateway_dev:
+        condition: service_started
+    command: ["mcp", "--env", "${OTOMO_ENVIRONMENT:?OTOMO_ENVIRONMENT is required, select a build profile}", "--http-service", ":8765"]
+    environment:
+      # Where it reaches this environment: gateway_dev's internal address, on otomo-net.
+      OTOMO_URL: http://gateway_dev:8080
+      OTOMO_ENV_KIND: ${OTOMO_ENVIRONMENT}
+      OTOMO_CONFIG_DIR: /tmp/otomo
+      OTOMO_MCP_ALLOW_WRITES: ${OTOMO_MCP_ALLOW_WRITES:-}
+      # Per-caller rate limits: gateway_dev's X-Forwarded-For is believed only from otomo-net
+      # (the fixed subnet above), and each exchange names the real caller to admin-auth with
+      # this shared key (set the same OTOMO_MCP_FORWARD_KEY for admin-auth).
+      OTOMO_MCP_TRUSTED_PROXY: 172.31.251.0/24
+      OTOMO_MCP_FORWARD_KEY: ${OTOMO_MCP_FORWARD_KEY:-}
+      # Browser origins allowed to call /mcp (comma list). Empty: none; agents send no Origin.
+      OTOMO_MCP_ALLOWED_ORIGINS: ${OTOMO_MCP_ALLOWED_ORIGINS:-}
+      # Small by design: a session table and a few HTTP clients.
+      GOMEMLIMIT: 40MiB
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+    logging: *logging
+    networks: [otomo-net]

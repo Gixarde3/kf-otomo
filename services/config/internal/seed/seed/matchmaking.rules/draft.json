@@ -1,0 +1,29 @@
+{
+  "default_pool": "default",
+  "pools": {
+    "default": {
+      "match_size": 8,
+      "party_max_size": 4,
+      "lobby": { "mode": ["standard", "practice"] },
+      "transport": "otomo-udp",
+      "meta": { "protocol": "enet" },
+      "queue": {
+        "expand_after_seconds": 30,
+        "max_wait_seconds": 180,
+        "expand_to": ["small"]
+      }
+    },
+    "small": {
+      "match_size": 2,
+      "party_max_size": 2,
+      "lobby": { "mode": ["standard", "practice"] },
+      "transport": "otomo-udp",
+      "meta": { "protocol": "enet" },
+      "queue": {
+        "expand_after_seconds": 30,
+        "max_wait_seconds": 60,
+        "expand_to": []
+      }
+    }
+  }
+}

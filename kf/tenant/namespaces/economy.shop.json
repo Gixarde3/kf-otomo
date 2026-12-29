@@ -1,0 +1,50 @@
+{
+  "offers": [
+    {
+      "id": "skin.summer.1001",
+      "cost": [
+        {
+          "amount": 900,
+          "currency": "jetcoin"
+        }
+      ],
+      "limit": {
+        "count": 1,
+        "window": "168h"
+      },
+      "grants": [
+        {
+          "item": "skin:1001",
+          "amount": 1
+        }
+      ],
+      "window": {
+        "end": "",
+        "start": ""
+      }
+    },
+    {
+      "id": "gear_chip.10",
+      "cost": [
+        {
+          "amount": 100,
+          "currency": "jetcoin"
+        }
+      ],
+      "limit": {
+        "count": 0,
+        "window": "24h"
+      },
+      "grants": [
+        {
+          "amount": 10,
+          "currency": "gear_chip"
+        }
+      ],
+      "window": {
+        "end": "",
+        "start": ""
+      }
+    }
+  ]
+}

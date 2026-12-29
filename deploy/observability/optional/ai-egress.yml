@@ -1,0 +1,9 @@
+# The AI egress service's scrape job (compose profile `ai`). Not read from here: a host that turns
+# AI features on copies this file into deploy/observability/scrape.d/ and reloads Prometheus, as
+# for telemetry.yml. CI validates it together with prometheus.yml.
+scrape_configs:
+  - job_name: ai-egress
+    static_configs:
+      - targets: ["ai-egress:9090"]
+        labels:
+          service: ai-egress

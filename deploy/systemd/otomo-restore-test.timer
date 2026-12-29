@@ -1,0 +1,19 @@
+# Weekly restore test: Sundays at 05:00 local time plus up to 30 minutes, after that night's
+# backup (03:00-03:45) has had time to reach the offsite target. Persistent=true runs a missed
+# test at the next boot.
+#
+# The alert threshold follows from this schedule: RestoreTestStale fires when the last passing
+# test is older than 8 days (deploy/observability/alerts.yml). Change both together.
+
+[Unit]
+Description=otomo: weekly restore test of the newest backup
+
+[Timer]
+OnCalendar=Sun *-*-* 05:00:00
+RandomizedDelaySec=30min
+AccuracySec=1min
+Persistent=true
+Unit=otomo-restore-test.service
+
+[Install]
+WantedBy=timers.target

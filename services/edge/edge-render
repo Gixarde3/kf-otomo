@@ -1,0 +1,115 @@
+#!/bin/sh
+# Render /etc/nginx/conf.d/edge.conf for this host's listen mode:
+#
+#   tls           (default) this container is the TLS terminator: ACME on :80, a
+#                 301 to https, and the vhost on :443 with the host's certbot
+#                 certificate. Until the certificate exists it renders bootstrap
+#                 mode - ACME challenges only, 503 for everything else. Certbot's
+#                 deploy hook calls edge-reload after every issue or renewal.
+#   behind-proxy  a front terminates TLS and speaks plain HTTP to this container
+#                 on EDGE_HTTP_PORT: no certificate, no ACME, no 80 and no 443.
+#                 The client address is the front's claim, believed only from the
+#                 addresses in EDGE_TRUSTED_FRONTS. deploy/docs/EDGE-FRONTS.md is
+#                 the operator's side of that.
+#
+# Run by the entrypoint and by edge-reload.
+set -eu
+
+EDGE_LISTEN_MODE=${EDGE_LISTEN_MODE:-tls}
+EDGE_HTTP_PORT=${EDGE_HTTP_PORT:-8080}
+# Not `:-`: a blank front list is a misconfiguration worth stopping on, not a
+# reason to quietly trust the default subnet again.
+EDGE_TRUSTED_FRONTS=${EDGE_TRUSTED_FRONTS-172.31.250.0/28}
+fronts_count=0
+
+: "${EDGE_SERVER_NAME:?EDGE_SERVER_NAME must be set, e.g. play.example.com}"
+EDGE_GATEWAY_URL=${EDGE_GATEWAY_URL:-http://gateway:8080}
+EDGE_DOCS_URL=${EDGE_DOCS_URL:-http://wiki-docs:8080}
+EDGE_SITE_URL=${EDGE_SITE_URL:-}
+
+live=/etc/letsencrypt/live/$EDGE_SERVER_NAME
+out=/etc/nginx/conf.d/edge.conf
+tmp=$out.tmp
+templates=/etc/otomo-edge/templates
+fronts=/etc/otomo-edge/fronts.geo
+
+# The root of the site: the same block in both listen modes.
+if [ -n "$EDGE_SITE_URL" ]; then
+    EDGE_SITE_BLOCK="    location / {
+        set \$site $EDGE_SITE_URL;
+        proxy_pass \$site;
+    }"
+else
+    EDGE_SITE_BLOCK="    location = / {
+        return 302 /docs/;
+    }
+
+    location / {
+        default_type text/plain;
+        return 404 \"not found\\n\";
+    }"
+fi
+
+case "$EDGE_LISTEN_MODE" in
+tls)
+    if [ -s "$live/fullchain.pem" ] && [ -s "$live/privkey.pem" ]; then
+        mode=tls
+        export EDGE_SERVER_NAME EDGE_GATEWAY_URL EDGE_DOCS_URL EDGE_SITE_BLOCK
+        # Only our variables are substituted; nginx's own $vars pass through.
+        envsubst '${EDGE_SERVER_NAME} ${EDGE_GATEWAY_URL} ${EDGE_DOCS_URL} ${EDGE_SITE_BLOCK}' \
+            < "$templates/tls.conf" > "$tmp"
+    else
+        mode=bootstrap
+        cp "$templates/bootstrap.conf" "$tmp"
+    fi
+    ;;
+behind-proxy)
+    mode=behind-proxy
+
+    case "$EDGE_HTTP_PORT" in
+    ''|*[!0-9]*)
+        echo "edge-render: EDGE_HTTP_PORT must be a port number, got '$EDGE_HTTP_PORT'" >&2
+        exit 1
+        ;;
+    esac
+    if [ "$EDGE_HTTP_PORT" -lt 1 ] || [ "$EDGE_HTTP_PORT" -gt 65535 ]; then
+        echo "edge-render: EDGE_HTTP_PORT must be between 1 and 65535, got '$EDGE_HTTP_PORT'" >&2
+        exit 1
+    fi
+
+    # One geo entry per CIDR. The value comes from a deployment's .env and what
+    # is written here is nginx configuration, so nothing but address characters
+    # gets through: no semicolon, no brace, no newline that could start a
+    # directive. nginx rejects a bad address at `nginx -t`, which fails closed.
+    case "$EDGE_TRUSTED_FRONTS" in
+    *[!0-9A-Fa-f:./,]*)
+        echo "edge-render: EDGE_TRUSTED_FRONTS may hold only addresses, CIDRs and commas, got '$EDGE_TRUSTED_FRONTS'" >&2
+        exit 1
+        ;;
+    esac
+    printf '%s\n' "$EDGE_TRUSTED_FRONTS" | tr ',' '\n' \
+        | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | grep -v '^$' \
+        | sed 's/^/    /; s/$/ 1;/' > "$fronts.tmp"
+    if [ ! -s "$fronts.tmp" ]; then
+        echo "edge-render: EDGE_TRUSTED_FRONTS is empty; name the front's own addresses, e.g. 172.31.250.0/28 (deploy/docs/EDGE-FRONTS.md)" >&2
+        exit 1
+    fi
+    mv "$fronts.tmp" "$fronts"
+    fronts_count=$(grep -c . "$fronts")
+
+    export EDGE_SERVER_NAME EDGE_GATEWAY_URL EDGE_DOCS_URL EDGE_HTTP_PORT EDGE_SITE_BLOCK
+    envsubst '${EDGE_SERVER_NAME} ${EDGE_GATEWAY_URL} ${EDGE_DOCS_URL} ${EDGE_HTTP_PORT} ${EDGE_SITE_BLOCK}' \
+        < "$templates/behind-proxy.conf" > "$tmp"
+    ;;
+*)
+    echo "edge-render: EDGE_LISTEN_MODE must be tls or behind-proxy, got '$EDGE_LISTEN_MODE'" >&2
+    exit 1
+    ;;
+esac
+
+mv "$tmp" "$out"
+if [ "$mode" = behind-proxy ]; then
+    echo "edge-render: $mode mode on :$EDGE_HTTP_PORT for $EDGE_SERVER_NAME, trusting $fronts_count front address range(s)"
+else
+    echo "edge-render: $mode mode for $EDGE_SERVER_NAME"
+fi

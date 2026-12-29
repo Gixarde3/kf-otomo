@@ -1,0 +1,42 @@
+{
+  "loaded": true,
+  "version": 3,
+  "load_error": null,
+  "rules": [
+    {
+      "name": "highlights",
+      "enabled": true,
+      "state": "serving",
+      "rule": {
+        "name": "highlights",
+        "enabled": true,
+        "window": "6h",
+        "refresh": "3h",
+        "limit": 20,
+        "filters": [{ "tag": { "equals": "featured" } }],
+        "order": { "meta": "score", "direction": "desc" }
+      },
+      "errors": [],
+      "computed_at": "2026-11-04T07:30:00Z",
+      "size": 3,
+      "next_refresh_at": "2026-11-04T10:30:00Z"
+    },
+    {
+      "name": "mode-a",
+      "enabled": false,
+      "state": "disabled",
+      "rule": {
+        "name": "mode-a",
+        "enabled": false,
+        "window": "1d",
+        "refresh": "1h",
+        "limit": 10,
+        "filters": [{ "tag": { "prefix": "mode:" } }]
+      },
+      "errors": [],
+      "computed_at": null,
+      "size": null,
+      "next_refresh_at": null
+    }
+  ]
+}

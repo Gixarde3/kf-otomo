@@ -1,0 +1,44 @@
+{
+  "rule_types": [
+    "ranked",
+    "casual"
+  ],
+  "start_points": 100,
+  "floor": 0,
+  "ceiling": 1000,
+  "outcomes": {
+    "win": 10,
+    "loss": -5,
+    "draw": 0
+  },
+  "rules": {
+    "casual": {
+      "start_points": 0,
+      "floor": 0,
+      "ceiling": 300,
+      "outcomes": {
+        "win": 5,
+        "loss": -2,
+        "draw": 0
+      }
+    }
+  },
+  "tiers": [
+    {
+      "key": "tier_1",
+      "min_points": 0
+    },
+    {
+      "key": "tier_2",
+      "min_points": 200
+    },
+    {
+      "key": "tier_3",
+      "min_points": 500
+    },
+    {
+      "key": "tier_4",
+      "min_points": 1000
+    }
+  ]
+}

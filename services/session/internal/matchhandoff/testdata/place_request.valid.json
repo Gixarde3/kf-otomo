@@ -1,0 +1,16 @@
+{
+  "match_id": "m-7f3a",
+  "party_id": "p-21",
+  "region": "sg",
+  "members": [
+    {
+      "player_id": "pl-1",
+      "credential": { "kind": "placement_claim", "value": "eyJhbGciOiJFZERTQSJ9.e30.c2ln", "expires_at": "2026-10-27T10:00:30Z" },
+      "loadout": { "schema_version": 1, "revision": 4, "document": { "slots": [{ "spell": 1 }, { "spell": 3 }] } }
+    },
+    {
+      "player_id": "pl-2",
+      "credential": { "kind": "placement_claim", "value": "eyJhbGciOiJFZERTQSJ9.e30.c2lnMg", "expires_at": "2026-10-27T10:00:30Z" }
+    }
+  ]
+}

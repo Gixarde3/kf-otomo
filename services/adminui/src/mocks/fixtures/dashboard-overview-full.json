@@ -1,0 +1,192 @@
+{
+  "services": [
+    {
+      "name": "gateway",
+      "up": true,
+      "ready": true,
+      "reason": "",
+      "rps": 12.4,
+      "error_ratio": 0.0,
+      "p95_ms": 8,
+      "version": "43885e6"
+    },
+    {
+      "name": "gateway_dev",
+      "up": true,
+      "ready": true,
+      "reason": "",
+      "rps": 0.2,
+      "error_ratio": 0.0,
+      "p95_ms": 5,
+      "version": "43885e6"
+    },
+    {
+      "name": "auth",
+      "up": true,
+      "ready": true,
+      "reason": "",
+      "rps": 3.1,
+      "error_ratio": 0.003,
+      "p95_ms": 22,
+      "version": "43885e6"
+    },
+    {
+      "name": "admin-auth",
+      "up": true,
+      "ready": true,
+      "reason": "",
+      "rps": 0.2,
+      "error_ratio": 0.0,
+      "p95_ms": 61,
+      "version": "php-2.4.1"
+    },
+    {
+      "name": "session",
+      "up": true,
+      "ready": true,
+      "reason": "",
+      "rps": 9.8,
+      "error_ratio": 0.0,
+      "p95_ms": 12,
+      "version": "43885e6"
+    },
+    {
+      "name": "matchmaker",
+      "up": true,
+      "ready": true,
+      "reason": "",
+      "rps": 2.4,
+      "error_ratio": 0.012,
+      "p95_ms": 48,
+      "version": "43885e6"
+    },
+    {
+      "name": "economy",
+      "up": true,
+      "ready": true,
+      "reason": "",
+      "rps": 1.7,
+      "error_ratio": 0.0,
+      "p95_ms": 31,
+      "version": "43885e6"
+    },
+    {
+      "name": "chat",
+      "up": true,
+      "ready": true,
+      "reason": "",
+      "rps": 5.2,
+      "error_ratio": 0.0,
+      "p95_ms": 14,
+      "version": "43885e6"
+    },
+    {
+      "name": "config",
+      "up": true,
+      "ready": true,
+      "reason": "",
+      "rps": 0.0,
+      "error_ratio": 0.0,
+      "p95_ms": 0,
+      "version": "43885e6"
+    },
+    {
+      "name": "patch",
+      "up": true,
+      "ready": false,
+      "reason": "not probed",
+      "rps": null,
+      "error_ratio": null,
+      "p95_ms": null,
+      "version": "local"
+    },
+    {
+      "name": "dashboard",
+      "up": true,
+      "ready": true,
+      "reason": "",
+      "rps": 0.1,
+      "error_ratio": 0.0,
+      "p95_ms": 87,
+      "version": "43885e6"
+    },
+    {
+      "name": "allocator",
+      "up": true,
+      "ready": false,
+      "reason": "not probed",
+      "rps": null,
+      "error_ratio": null,
+      "p95_ms": null,
+      "version": "local"
+    },
+    {
+      "name": "alloy",
+      "up": true,
+      "ready": true,
+      "reason": "",
+      "rps": null,
+      "error_ratio": null,
+      "p95_ms": null,
+      "version": ""
+    },
+    {
+      "name": "cadvisor",
+      "up": true,
+      "ready": true,
+      "reason": "",
+      "rps": null,
+      "error_ratio": null,
+      "p95_ms": null,
+      "version": ""
+    },
+    {
+      "name": "loki",
+      "up": true,
+      "ready": true,
+      "reason": "",
+      "rps": null,
+      "error_ratio": null,
+      "p95_ms": null,
+      "version": ""
+    },
+    {
+      "name": "node_exporter",
+      "up": true,
+      "ready": true,
+      "reason": "",
+      "rps": null,
+      "error_ratio": null,
+      "p95_ms": null,
+      "version": ""
+    },
+    {
+      "name": "postgres_exporter",
+      "up": true,
+      "ready": true,
+      "reason": "",
+      "rps": null,
+      "error_ratio": null,
+      "p95_ms": null,
+      "version": ""
+    },
+    {
+      "name": "prometheus",
+      "up": true,
+      "ready": true,
+      "reason": "",
+      "rps": null,
+      "error_ratio": null,
+      "p95_ms": null,
+      "version": ""
+    }
+  ],
+  "host": {
+    "cpu_ratio": 0.04,
+    "mem_ratio": 0.46,
+    "disk_ratio": 0.62
+  },
+  "online_players": 128,
+  "alerts": [],
+  "degraded": []
+}

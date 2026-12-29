@@ -1,0 +1,61 @@
+/* The look of a text input, a select and a textarea, written once.
+ *
+ * Global rather than scoped because three components share it and a scoped rule
+ * cannot be shared. Every value is a `--ds-*` token (see tokens.css); nothing here
+ * names a colour or a size of its own. Imported by the control components, so it
+ * is bundled once and only when a page uses one.
+ */
+
+.ds-control {
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-sm);
+  box-sizing: border-box;
+  color: var(--ds-text);
+  font-family: inherit;
+  font-size: var(--ds-font-size-md);
+  line-height: var(--ds-line-height-normal);
+  min-height: var(--ds-control-height);
+  padding: var(--ds-space-1) var(--ds-space-3);
+  transition: border-color var(--ds-motion-fast) ease;
+  width: 100%;
+}
+
+.ds-control::placeholder {
+  color: var(--ds-text-muted);
+}
+
+.ds-control:hover:not(:disabled) {
+  border-color: var(--ds-text-muted);
+}
+
+.ds-control:focus-visible {
+  border-color: var(--ds-accent);
+  box-shadow: var(--ds-focus-ring);
+  outline: none;
+}
+
+.ds-control:disabled {
+  background: var(--ds-neutral-soft);
+  color: var(--ds-text-muted);
+  cursor: not-allowed;
+}
+
+.ds-control[aria-invalid='true'] {
+  border-color: var(--ds-danger);
+}
+
+textarea.ds-control {
+  min-height: 5rem;
+  resize: vertical;
+}
+
+select.ds-control {
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-control {
+    transition: none;
+  }
+}

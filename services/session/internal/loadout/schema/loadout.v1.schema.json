@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Player loadout, schema version 1",
+  "description": "The shape of one player's loadout document (LO-1). Session owns the document and checks this envelope; it does not know any game's item names or stat keys. Identity, slots and stats are open objects: which keys exist, and what they mean, is up to the game and arrives through Config. A new schema_version is a new schema document, so adding one needs no change to Session's code.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "identity", "slots", "stats"],
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "description": "Which schema this document follows. This file describes version 1 only; a document that names another version is checked against that version's own schema, and an unknown version is refused."
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "How many times this player's loadout has been saved. 0 means it has never been saved. Session owns this member: it writes the stored value into every document it returns and ignores whatever one a submission carries, so a write names the revision it read in If-Match (compare-and-set) instead of in the body. Optional in a submitted document."
+    },
+    "identity": {
+      "type": "object",
+      "description": "Who the loadout is for, in the game's own terms (for example a class or archetype). Open object: the keys and values come from Config."
+    },
+    "slots": {
+      "type": "object",
+      "description": "What is equipped where. Each key is a slot name the game defines. A value is the item the slot holds: a string or integer id, an object when the item carries extra detail, or null for an empty slot.",
+      "additionalProperties": {
+        "type": ["string", "integer", "object", "null"]
+      }
+    },
+    "stats": {
+      "type": "object",
+      "description": "Numeric stats the game tracks for this loadout. Each key is a stat name the game defines; each value is a number.",
+      "additionalProperties": {
+        "type": "number"
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "description": "Where this document came from and how it changed. Written by Session, not by the player; optional in a submitted document. Open object."
+    }
+  }
+}

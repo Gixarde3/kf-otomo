@@ -1,0 +1,4 @@
+{
+  "audience": "server",
+  "description": "The game's glossary for translation drafts (design/45-ai-features.md): each term, whether it is kept as written, its agreed translation per language and a note for translators. Read by the localization-draft tool and sent with every draft request, so it holds game vocabulary only, never player data. Server-only: clients have no use for it. Seeded empty."
+}

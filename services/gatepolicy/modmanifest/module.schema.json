@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "otomo module manifest",
+  "description": "What an optional otomo module declares about itself. The Go validator in services/gatepolicy/modmanifest is authoritative: it also checks what a schema cannot (one issuer per route, classes in the gates' registry, duplicate routes, the module's path prefix, version ranges).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["manifest_version", "name", "version", "otomo"],
+  "properties": {
+    "$schema": {"type": "string"},
+    "manifest_version": {"const": 1},
+    "name": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$"},
+    "version": {"type": "string", "description": "The module's own semantic version, MAJOR.MINOR.PATCH[-pre][+build]."},
+    "description": {"type": "string"},
+    "otomo": {"type": "string", "description": "The otomo releases the module works with, as a version range: for example \">=1.0.0 <2.0.0\" or \"^1.2.0\"."},
+    "depends": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "version"],
+        "properties": {
+          "name": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$"},
+          "version": {"type": "string", "description": "A version range of that module."}
+        }
+      }
+    },
+    "routes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["method", "path", "upstream", "class", "issuer"],
+        "properties": {
+          "method": {"enum": ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "*"]},
+          "path": {"type": "string", "pattern": "^/", "description": "A net/http ServeMux path under the module's prefix (/api/player/<name>); a trailing / serves the subtree."},
+          "upstream": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$"},
+          "class": {"enum": ["patch.read", "auth.login", "auth.refresh", "session.boot", "session.read", "session.write", "match.start", "match.result", "economy.read", "economy.write", "diagnostics.upload", "telemetry.write", "admin.read", "admin.write", "internal"]},
+          "issuer": {"enum": ["public", "player", "staff"], "description": "The one token issuer the route accepts. A list is refused."},
+          "rate_limit": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$"},
+          "max_body": {"type": "integer", "minimum": 0},
+          "stream": {"type": "boolean"},
+          "upload": {"type": "boolean"}
+        }
+      }
+    },
+    "secrets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name"],
+        "properties": {
+          "name": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$"},
+          "description": {"type": "string"}
+        }
+      }
+    },
+    "migrations": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dir", "compat"],
+      "properties": {
+        "dir": {"type": "string"},
+        "compat": {"const": "expand-only"}
+      }
+    },
+    "admin_panels": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["route", "title", "bundle", "min_role"],
+        "properties": {
+          "route": {"type": "string", "pattern": "^/modules/"},
+          "title": {"type": "string", "minLength": 1, "maxLength": 64},
+          "bundle": {"type": "string", "pattern": "\\.js$"},
+          "min_role": {"enum": ["viewer", "live_ops", "admin"]}
+        }
+      }
+    },
+    "mcp_tools": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "class"],
+        "properties": {
+          "name": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"},
+          "class": {"enum": ["read", "prepare", "propose", "publish", "never"]},
+          "description": {"type": "string"}
+        }
+      }
+    },
+    "config_schemas": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["namespace", "audience", "schema"],
+        "properties": {
+          "namespace": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"},
+          "audience": {"enum": ["client", "server"]},
+          "schema": {"type": "string", "pattern": "\\.json$"}
+        }
+      }
+    }
+  }
+}

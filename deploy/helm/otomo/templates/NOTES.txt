@@ -1,0 +1,10 @@
+otomo {{ include "otomo.tag" . }} (chart {{ .Chart.Version }}, PREVIEW: Kubernetes is not yet a
+supported way to run otomo; see docs/guide/helm-preview.md).
+
+Staff console (never expose it):
+  kubectl -n {{ .Release.Namespace }} port-forward svc/gateway-dev 8090:8080
+  then open http://localhost:8090/admin/
+
+Player edge: {{ if .Values.profiles.edge }}edge (behind your ingress){{ else }}svc/gateway:8080 (put your own ingress or load balancer in front){{ end }}.
+Gameplay Proxy (UDP): kubectl -n {{ .Release.Namespace }} get svc gameplay-proxy-udp
+  and make PROXY_PUBLIC_ADDRESS / ALLOCATOR_PUBLIC_ADDRESS name its external address.

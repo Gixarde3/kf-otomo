@@ -1,0 +1,24 @@
+go 1.27.4
+
+use (
+	./admin_auth
+	./ai_egress
+	./allocator
+	./auth
+	./chat
+	./cli
+	./config
+	./conformance
+	./dashboard
+	./economy
+	./fleet
+	./gameplay_proxy
+	./gatepolicy
+	./gateway
+	./gateway_dev
+	./matchmaker
+	./ops
+	./patch
+	./session
+	./telemetry
+)

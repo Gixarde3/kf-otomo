@@ -1,0 +1,8 @@
+{
+  "match_id": "m-7f3a",
+  "transport": "enet-direct",
+  "region": "sg",
+  "endpoint": { "host": "203.0.113.7", "port": 27015 },
+  "meta": { "tick_rate": 30 },
+  "expires_at": "2026-10-27T10:01:00Z"
+}

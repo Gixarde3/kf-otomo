@@ -1,0 +1,50 @@
+# otomo's scheduled restore test: deploy/scripts/restore-test.sh fetches the newest backup
+# archive, restores it into scratch databases (rtest_*), runs the verification and integrity
+# queries, drops the scratch databases and writes otomo_restore_test.prom for Prometheus
+# (alerts RestoreTestFailed and RestoreTestStale in deploy/observability/alerts.yml).
+#
+# Install it on a RESTORE-TEST HOST, not on production: a machine that may hold a key able to
+# decrypt the archives (restore-test.sh's header and deploy/docs/RESTORE-RUNBOOK.md, "Scheduled
+# restore test"), with Postgres 17 client tools, age, and a Postgres it may create scratch
+# databases in (its own, or the staging stack's through RESTORE_PG_CONTAINER). restore.sh
+# refuses to run under OTOMO_PROFILE=production, so on a production host this unit fails
+# rather than restores.
+#
+#   sudo cp deploy/systemd/otomo-restore-test.service deploy/systemd/otomo-restore-test.timer \
+#           deploy/systemd/otomo-backup-failed@.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now otomo-restore-test.timer
+#
+# /etc/otomo-restore-test.conf (0600 root:root; KEY=value lines, no quoting):
+#   OTOMO_RESTORE_TEST_SOURCE=rclone:offsite:otomo   REQUIRED: rclone:<remote>:<path> or dir:<path>
+#   OTOMO_RESTORE_TEST_KEY_FILE=/home/otomo/.config/otomo/restore-test.age.key   REQUIRED, 0600
+#   OTOMO_RESTORE_TEST_STATUS_DIR=/var/lib/otomo/textfile   node_exporter textfile dir
+#   OTOMO_RESTORE_TEST_MAX_AGE_HOURS=26              optional
+#   PGHOST=127.0.0.1 / PGUSER / PGPASSWORD, or RESTORE_PG_CONTAINER=<container>   the scratch Postgres
+# The failure webhook is OTOMO_BACKUP_ALERT_WEBHOOK, read by otomo-backup-failed@.service from
+# /etc/otomo-backup.conf or this file.
+#
+# User=otomo and /home/otomo/otomo as in otomo-backup.service: change them to your account and
+# checkout.
+
+[Unit]
+Description=otomo: restore the newest backup into scratch databases and verify it
+Documentation=file:///home/otomo/otomo/deploy/docs/RESTORE-RUNBOOK.md
+After=docker.service network-online.target
+Wants=network-online.target
+OnFailure=otomo-backup-failed@%n.service
+
+[Service]
+Type=oneshot
+User=otomo
+WorkingDirectory=/home/otomo/otomo/deploy
+EnvironmentFile=-/etc/otomo-restore-test.conf
+EnvironmentFile=-/etc/otomo/profile
+ExecStart=/home/otomo/otomo/deploy/scripts/restore-test.sh
+Nice=10
+IOSchedulingClass=idle
+# Fetch, decrypt and restore of every database; generous for today's sizes (seconds), and the
+# measured duration is exported, so a restore that is growing towards the recovery time target
+# shows up long before this limit.
+TimeoutStartSec=2h
+PrivateTmp=true

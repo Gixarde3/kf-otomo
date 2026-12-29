@@ -1,0 +1,46 @@
+{
+  "party": {
+    "max_size": 8
+  },
+  "friends": {
+    "max_friends": 200
+  },
+  "names": {
+    "min_length": 3,
+    "max_length": 16,
+    "allowed_pattern": "^[A-Za-z0-9_]+$",
+    "rename_cooldown_hours": 24,
+    "reserved": [
+      "admin",
+      "moderator",
+      "otomo",
+      "staff",
+      "system"
+    ],
+    "unique": false
+  },
+  "display": {
+    "slots": [
+      "title"
+    ]
+  },
+  "invites": {
+    "enabled": true,
+    "redeem_rate": {
+      "count": 20,
+      "window_seconds": 3600
+    }
+  },
+  "lobby": {
+    "settings": {
+      "mode": {
+        "description": "Example setting: how the party's match is played.",
+        "allowed": [
+          "standard",
+          "practice"
+        ],
+        "default": "standard"
+      }
+    }
+  }
+}

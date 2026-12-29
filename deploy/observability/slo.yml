@@ -1,0 +1,342 @@
+# Service level objectives: recording rules for the service level indicators, and
+# multi-window, multi-burn-rate alerts on them. Loaded beside alerts.yml through `rule_files`
+# in prometheus.yml; unit tests in slo_test.yml (`promtool test rules slo_test.yml`).
+# docs/guide/slos.md states the objectives for people, and docs/guide/runbook.md has the
+# on-call section every alert below links to (runbook_url).
+#
+# The indicators (per `service`, the scrape label):
+#   availability  the share of requests answered without a 5xx, from <svc>_http_requests_total
+#                 (gateway: gateway_http_request_duration_seconds_count, which has the status
+#                 label). Health, readiness, metrics and pprof routes are left out.
+#   latency       the share of requests answered within the threshold, from the request
+#                 duration histogram's bucket at that bound: 0.5 s, and 1 s for auth (sign-in
+#                 waits on Steam or Google). Patch's latency counts its manifest and client
+#                 routes only: a blob download takes as long as the file is big.
+#
+# The objectives (the error budget is 1 - objective):
+#   | service    | availability | latency            |
+#   | gateway    | 99.5%        | 99% within 0.5 s   |  the player edge, every player route
+#   | auth       | 99.5%        | 99% within 1 s     |
+#   | session    | 99.5%        | 99% within 0.5 s   |
+#   | patch      | 99.5%        | 99% within 0.5 s   |  manifest and client routes
+#   | config     | 99.5%        | 99% within 0.5 s   |
+#   | matchmaker | 99.5%        | (no histogram yet) |
+#   | chat       | 99%          | 99% within 0.5 s   |
+#   | economy    | 99.9%        | (no histogram yet) |  a failed grant is a lost reward
+# Correctness has no budget: one ledger imbalance is already a page (EconomyLedgerDrift in
+# alerts.yml); slo:economy_reconcile_clean:ratio_rate1d below records the share of clean passes.
+#
+# The alerts follow the SRE workbook's multi-window, multi-burn-rate scheme. A burn rate of 1
+# spends the budget exactly over the 30-day objective period; each alert needs both a long
+# window (the budget is really being spent) and a short one (it is still being spent now, so the
+# alert resolves soon after the cause goes away):
+#   | alert                | burn rate | long window | short window | severity | budget spent |
+#   | *FastBurn (page)     | 14.4      | 1h          | 5m           | critical | 2% in 1h     |
+#   | *FastBurn (page)     | 6         | 6h          | 30m          | critical | 5% in 6h     |
+#   | *SlowBurn (ticket)   | 3         | 1d          | 2h           | warning  | 10% in 1d    |
+#   | *SlowBurn (ticket)   | 1         | 3d          | 6h           | warning  | 10% in 3d    |
+# Prometheus keeps 7 days (compose.yaml), so the 30-day budget itself cannot be read back here;
+# the burn-rate windows (at most 3 days) can, and slo:*:ratio_rate3d is the longest view.
+#
+# Two guards keep the alerts honest on a small deployment:
+#   - a window needs at least 60 requests (slo:http_requests:countW below) before its ratio
+#     counts, so one failed request out of five at night is not a page;
+#   - availability alerts are held while hard maintenance is in force (ops_maintenance_mode):
+#     a planned close answers 503 on purpose. MaintenanceActive (alerts.yml) watches the close
+#     itself.
+
+groups:
+  # --- availability: the error ratio over each window -------------------------------------
+  # `or 0 * total` makes a service with traffic and no 5xx read 0, not no data: a service that
+  # has never failed still has an indicator to graph and to compare with its objective.
+  - name: otomo-slo-availability
+    rules:
+      - record: slo:http_errors:ratio_rate5m
+        expr: |
+          (
+            sum by (service) (rate({__name__=~"(auth|session|patch|config|matchmaker|chat|economy)_http_requests_total|gateway_http_request_duration_seconds_count", status=~"5..", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[5m]))
+            or 0 * sum by (service) (rate({__name__=~"(auth|session|patch|config|matchmaker|chat|economy)_http_requests_total|gateway_http_request_duration_seconds_count", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[5m]))
+          )
+          /
+          sum by (service) (rate({__name__=~"(auth|session|patch|config|matchmaker|chat|economy)_http_requests_total|gateway_http_request_duration_seconds_count", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[5m]))
+      - record: slo:http_errors:ratio_rate30m
+        expr: |
+          (
+            sum by (service) (rate({__name__=~"(auth|session|patch|config|matchmaker|chat|economy)_http_requests_total|gateway_http_request_duration_seconds_count", status=~"5..", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[30m]))
+            or 0 * sum by (service) (rate({__name__=~"(auth|session|patch|config|matchmaker|chat|economy)_http_requests_total|gateway_http_request_duration_seconds_count", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[30m]))
+          )
+          /
+          sum by (service) (rate({__name__=~"(auth|session|patch|config|matchmaker|chat|economy)_http_requests_total|gateway_http_request_duration_seconds_count", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[30m]))
+      - record: slo:http_errors:ratio_rate1h
+        expr: |
+          (
+            sum by (service) (rate({__name__=~"(auth|session|patch|config|matchmaker|chat|economy)_http_requests_total|gateway_http_request_duration_seconds_count", status=~"5..", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[1h]))
+            or 0 * sum by (service) (rate({__name__=~"(auth|session|patch|config|matchmaker|chat|economy)_http_requests_total|gateway_http_request_duration_seconds_count", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[1h]))
+          )
+          /
+          sum by (service) (rate({__name__=~"(auth|session|patch|config|matchmaker|chat|economy)_http_requests_total|gateway_http_request_duration_seconds_count", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[1h]))
+      - record: slo:http_errors:ratio_rate2h
+        expr: |
+          (
+            sum by (service) (rate({__name__=~"(auth|session|patch|config|matchmaker|chat|economy)_http_requests_total|gateway_http_request_duration_seconds_count", status=~"5..", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[2h]))
+            or 0 * sum by (service) (rate({__name__=~"(auth|session|patch|config|matchmaker|chat|economy)_http_requests_total|gateway_http_request_duration_seconds_count", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[2h]))
+          )
+          /
+          sum by (service) (rate({__name__=~"(auth|session|patch|config|matchmaker|chat|economy)_http_requests_total|gateway_http_request_duration_seconds_count", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[2h]))
+      - record: slo:http_errors:ratio_rate6h
+        expr: |
+          (
+            sum by (service) (rate({__name__=~"(auth|session|patch|config|matchmaker|chat|economy)_http_requests_total|gateway_http_request_duration_seconds_count", status=~"5..", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[6h]))
+            or 0 * sum by (service) (rate({__name__=~"(auth|session|patch|config|matchmaker|chat|economy)_http_requests_total|gateway_http_request_duration_seconds_count", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[6h]))
+          )
+          /
+          sum by (service) (rate({__name__=~"(auth|session|patch|config|matchmaker|chat|economy)_http_requests_total|gateway_http_request_duration_seconds_count", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[6h]))
+      - record: slo:http_errors:ratio_rate1d
+        expr: |
+          (
+            sum by (service) (rate({__name__=~"(auth|session|patch|config|matchmaker|chat|economy)_http_requests_total|gateway_http_request_duration_seconds_count", status=~"5..", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[1d]))
+            or 0 * sum by (service) (rate({__name__=~"(auth|session|patch|config|matchmaker|chat|economy)_http_requests_total|gateway_http_request_duration_seconds_count", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[1d]))
+          )
+          /
+          sum by (service) (rate({__name__=~"(auth|session|patch|config|matchmaker|chat|economy)_http_requests_total|gateway_http_request_duration_seconds_count", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[1d]))
+      - record: slo:http_errors:ratio_rate3d
+        expr: |
+          (
+            sum by (service) (rate({__name__=~"(auth|session|patch|config|matchmaker|chat|economy)_http_requests_total|gateway_http_request_duration_seconds_count", status=~"5..", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[3d]))
+            or 0 * sum by (service) (rate({__name__=~"(auth|session|patch|config|matchmaker|chat|economy)_http_requests_total|gateway_http_request_duration_seconds_count", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[3d]))
+          )
+          /
+          sum by (service) (rate({__name__=~"(auth|session|patch|config|matchmaker|chat|economy)_http_requests_total|gateway_http_request_duration_seconds_count", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[3d]))
+
+      # How many requests each long window saw: the minimum-traffic guard.
+      - record: slo:http_requests:count1h
+        expr: |
+          sum by (service) (increase({__name__=~"(auth|session|patch|config|matchmaker|chat|economy)_http_requests_total|gateway_http_request_duration_seconds_count", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[1h]))
+      - record: slo:http_requests:count6h
+        expr: |
+          sum by (service) (increase({__name__=~"(auth|session|patch|config|matchmaker|chat|economy)_http_requests_total|gateway_http_request_duration_seconds_count", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[6h]))
+      - record: slo:http_requests:count1d
+        expr: |
+          sum by (service) (increase({__name__=~"(auth|session|patch|config|matchmaker|chat|economy)_http_requests_total|gateway_http_request_duration_seconds_count", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[1d]))
+      - record: slo:http_requests:count3d
+        expr: |
+          sum by (service) (increase({__name__=~"(auth|session|patch|config|matchmaker|chat|economy)_http_requests_total|gateway_http_request_duration_seconds_count", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[3d]))
+
+  # --- latency: the share of requests slower than the threshold, over each window ----------
+  # Numerator and denominator are built the same way per service group, so a service is in
+  # the ratio only where its histogram exists. 1 - (fast / all) is the "error" ratio the burn
+  # rate is computed on.
+  - name: otomo-slo-latency
+    rules:
+      - record: slo:http_slow:ratio_rate5m
+        expr: |
+          1 - (
+            sum by (service) (rate({__name__=~"(gateway|session|config|chat)_http_request_duration_seconds_bucket", le="0.5", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[5m]))
+            or sum by (service) (rate(auth_http_request_duration_seconds_bucket{le="1", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[5m]))
+            or sum by (service) (rate(patch_http_request_duration_seconds_bucket{le="0.5", route=~"/patch/v1/.+/(manifest|client)"}[5m]))
+          ) / (
+            sum by (service) (rate({__name__=~"(gateway|session|config|chat|auth)_http_request_duration_seconds_count", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[5m]))
+            or sum by (service) (rate(patch_http_request_duration_seconds_count{route=~"/patch/v1/.+/(manifest|client)"}[5m]))
+          )
+      - record: slo:http_slow:ratio_rate30m
+        expr: |
+          1 - (
+            sum by (service) (rate({__name__=~"(gateway|session|config|chat)_http_request_duration_seconds_bucket", le="0.5", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[30m]))
+            or sum by (service) (rate(auth_http_request_duration_seconds_bucket{le="1", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[30m]))
+            or sum by (service) (rate(patch_http_request_duration_seconds_bucket{le="0.5", route=~"/patch/v1/.+/(manifest|client)"}[30m]))
+          ) / (
+            sum by (service) (rate({__name__=~"(gateway|session|config|chat|auth)_http_request_duration_seconds_count", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[30m]))
+            or sum by (service) (rate(patch_http_request_duration_seconds_count{route=~"/patch/v1/.+/(manifest|client)"}[30m]))
+          )
+      - record: slo:http_slow:ratio_rate1h
+        expr: |
+          1 - (
+            sum by (service) (rate({__name__=~"(gateway|session|config|chat)_http_request_duration_seconds_bucket", le="0.5", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[1h]))
+            or sum by (service) (rate(auth_http_request_duration_seconds_bucket{le="1", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[1h]))
+            or sum by (service) (rate(patch_http_request_duration_seconds_bucket{le="0.5", route=~"/patch/v1/.+/(manifest|client)"}[1h]))
+          ) / (
+            sum by (service) (rate({__name__=~"(gateway|session|config|chat|auth)_http_request_duration_seconds_count", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[1h]))
+            or sum by (service) (rate(patch_http_request_duration_seconds_count{route=~"/patch/v1/.+/(manifest|client)"}[1h]))
+          )
+      - record: slo:http_slow:ratio_rate2h
+        expr: |
+          1 - (
+            sum by (service) (rate({__name__=~"(gateway|session|config|chat)_http_request_duration_seconds_bucket", le="0.5", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[2h]))
+            or sum by (service) (rate(auth_http_request_duration_seconds_bucket{le="1", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[2h]))
+            or sum by (service) (rate(patch_http_request_duration_seconds_bucket{le="0.5", route=~"/patch/v1/.+/(manifest|client)"}[2h]))
+          ) / (
+            sum by (service) (rate({__name__=~"(gateway|session|config|chat|auth)_http_request_duration_seconds_count", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[2h]))
+            or sum by (service) (rate(patch_http_request_duration_seconds_count{route=~"/patch/v1/.+/(manifest|client)"}[2h]))
+          )
+      - record: slo:http_slow:ratio_rate6h
+        expr: |
+          1 - (
+            sum by (service) (rate({__name__=~"(gateway|session|config|chat)_http_request_duration_seconds_bucket", le="0.5", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[6h]))
+            or sum by (service) (rate(auth_http_request_duration_seconds_bucket{le="1", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[6h]))
+            or sum by (service) (rate(patch_http_request_duration_seconds_bucket{le="0.5", route=~"/patch/v1/.+/(manifest|client)"}[6h]))
+          ) / (
+            sum by (service) (rate({__name__=~"(gateway|session|config|chat|auth)_http_request_duration_seconds_count", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[6h]))
+            or sum by (service) (rate(patch_http_request_duration_seconds_count{route=~"/patch/v1/.+/(manifest|client)"}[6h]))
+          )
+      - record: slo:http_slow:ratio_rate1d
+        expr: |
+          1 - (
+            sum by (service) (rate({__name__=~"(gateway|session|config|chat)_http_request_duration_seconds_bucket", le="0.5", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[1d]))
+            or sum by (service) (rate(auth_http_request_duration_seconds_bucket{le="1", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[1d]))
+            or sum by (service) (rate(patch_http_request_duration_seconds_bucket{le="0.5", route=~"/patch/v1/.+/(manifest|client)"}[1d]))
+          ) / (
+            sum by (service) (rate({__name__=~"(gateway|session|config|chat|auth)_http_request_duration_seconds_count", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[1d]))
+            or sum by (service) (rate(patch_http_request_duration_seconds_count{route=~"/patch/v1/.+/(manifest|client)"}[1d]))
+          )
+      - record: slo:http_slow:ratio_rate3d
+        expr: |
+          1 - (
+            sum by (service) (rate({__name__=~"(gateway|session|config|chat)_http_request_duration_seconds_bucket", le="0.5", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[3d]))
+            or sum by (service) (rate(auth_http_request_duration_seconds_bucket{le="1", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[3d]))
+            or sum by (service) (rate(patch_http_request_duration_seconds_bucket{le="0.5", route=~"/patch/v1/.+/(manifest|client)"}[3d]))
+          ) / (
+            sum by (service) (rate({__name__=~"(gateway|session|config|chat|auth)_http_request_duration_seconds_count", route!~"/(healthz|readyz|livez|metrics)|/debug/.*"}[3d]))
+            or sum by (service) (rate(patch_http_request_duration_seconds_count{route=~"/patch/v1/.+/(manifest|client)"}[3d]))
+          )
+
+  # --- the objectives, and correctness ---------------------------------------------------
+  - name: otomo-slo-objectives
+    rules:
+      # One series per service: the objective as a ratio. The budget is 1 - this.
+      - record: slo:objective:availability
+        expr: |
+          label_replace(vector(0.995), "service", "gateway", "", "")
+          or label_replace(vector(0.995), "service", "auth", "", "")
+          or label_replace(vector(0.995), "service", "session", "", "")
+          or label_replace(vector(0.995), "service", "patch", "", "")
+          or label_replace(vector(0.995), "service", "config", "", "")
+          or label_replace(vector(0.995), "service", "matchmaker", "", "")
+          or label_replace(vector(0.99), "service", "chat", "", "")
+          or label_replace(vector(0.999), "service", "economy", "", "")
+      - record: slo:objective:latency
+        expr: |
+          label_replace(vector(0.99), "service", "gateway", "", "")
+          or label_replace(vector(0.99), "service", "auth", "", "")
+          or label_replace(vector(0.99), "service", "session", "", "")
+          or label_replace(vector(0.99), "service", "patch", "", "")
+          or label_replace(vector(0.99), "service", "config", "", "")
+          or label_replace(vector(0.99), "service", "chat", "", "")
+
+      # Correctness: the share of ledger reconciliation passes over a day that found no drift.
+      # Anything below 1 has already paged (EconomyLedgerDrift); this is the number for the
+      # report, not another alert.
+      - record: slo:economy_reconcile_clean:ratio_rate1d
+        expr: |
+          sum by (service) (increase(economy_reconcile_runs_total{result="ok"}[1d]))
+          /
+          sum by (service) (increase(economy_reconcile_runs_total{result=~"ok|drift"}[1d]))
+
+  # --- burn-rate alerts ------------------------------------------------------------------
+  - name: otomo-slo-alerts
+    rules:
+      - alert: SLOAvailabilityFastBurn
+        expr: |
+          (
+            (
+              slo:http_errors:ratio_rate1h > on (service) (14.4 * (1 - slo:objective:availability))
+              and slo:http_errors:ratio_rate5m > on (service) (14.4 * (1 - slo:objective:availability))
+              and on (service) slo:http_requests:count1h >= 60
+            )
+            or
+            (
+              slo:http_errors:ratio_rate6h > on (service) (6 * (1 - slo:objective:availability))
+              and slo:http_errors:ratio_rate30m > on (service) (6 * (1 - slo:objective:availability))
+              and on (service) slo:http_requests:count6h >= 60
+            )
+          )
+          unless on () (max(ops_maintenance_mode{mode="hard"}) == 1)
+        for: 2m
+        labels:
+          severity: critical
+          slo: availability
+        annotations:
+          summary: "{{ $labels.service }} is failing requests fast enough to spend its error budget in days"
+          description: >-
+            {{ $labels.service }} answered {{ $value | humanizePercentage }} of its requests with a
+            5xx over the alert's long window, at least 6 times the rate its availability
+            objective allows (docs/guide/slos.md). At this rate the 30-day budget is gone in
+            under five days.
+          runbook_url: https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#sloavailabilityfastburn
+
+      - alert: SLOAvailabilitySlowBurn
+        expr: |
+          (
+            (
+              slo:http_errors:ratio_rate1d > on (service) (3 * (1 - slo:objective:availability))
+              and slo:http_errors:ratio_rate2h > on (service) (3 * (1 - slo:objective:availability))
+              and on (service) slo:http_requests:count1d >= 60
+            )
+            or
+            (
+              slo:http_errors:ratio_rate3d > on (service) (1 * (1 - slo:objective:availability))
+              and slo:http_errors:ratio_rate6h > on (service) (1 * (1 - slo:objective:availability))
+              and on (service) slo:http_requests:count3d >= 60
+            )
+          )
+          unless on () (max(ops_maintenance_mode{mode="hard"}) == 1)
+        for: 15m
+        labels:
+          severity: warning
+          slo: availability
+        annotations:
+          summary: "{{ $labels.service }} is steadily spending its availability error budget"
+          description: >-
+            {{ $labels.service }} answered {{ $value | humanizePercentage }} of its requests with a
+            5xx over a day or more, at or above the rate its availability objective allows
+            (docs/guide/slos.md). Not urgent, but it will not fix itself.
+          runbook_url: https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#sloavailabilityslowburn
+
+      - alert: SLOLatencyFastBurn
+        expr: |
+          (
+            slo:http_slow:ratio_rate1h > on (service) (14.4 * (1 - slo:objective:latency))
+            and slo:http_slow:ratio_rate5m > on (service) (14.4 * (1 - slo:objective:latency))
+            and on (service) slo:http_requests:count1h >= 60
+          )
+          or
+          (
+            slo:http_slow:ratio_rate6h > on (service) (6 * (1 - slo:objective:latency))
+            and slo:http_slow:ratio_rate30m > on (service) (6 * (1 - slo:objective:latency))
+            and on (service) slo:http_requests:count6h >= 60
+          )
+        for: 2m
+        labels:
+          severity: critical
+          slo: latency
+        annotations:
+          summary: "{{ $labels.service }} is answering too many requests slowly"
+          description: >-
+            {{ $value | humanizePercentage }} of {{ $labels.service }}'s requests took longer than
+            its latency threshold over the alert's long window, at least 6 times what its
+            latency objective allows (docs/guide/slos.md).
+          runbook_url: https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#slolatencyfastburn
+
+      - alert: SLOLatencySlowBurn
+        expr: |
+          (
+            slo:http_slow:ratio_rate1d > on (service) (3 * (1 - slo:objective:latency))
+            and slo:http_slow:ratio_rate2h > on (service) (3 * (1 - slo:objective:latency))
+            and on (service) slo:http_requests:count1d >= 60
+          )
+          or
+          (
+            slo:http_slow:ratio_rate3d > on (service) (1 * (1 - slo:objective:latency))
+            and slo:http_slow:ratio_rate6h > on (service) (1 * (1 - slo:objective:latency))
+            and on (service) slo:http_requests:count3d >= 60
+          )
+        for: 15m
+        labels:
+          severity: warning
+          slo: latency
+        annotations:
+          summary: "{{ $labels.service }} has been slower than its objective for a day or more"
+          description: >-
+            {{ $value | humanizePercentage }} of {{ $labels.service }}'s requests took longer than
+            its latency threshold over a day or more, at or above what its latency objective
+            allows (docs/guide/slos.md).
+          runbook_url: https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#slolatencyslowburn

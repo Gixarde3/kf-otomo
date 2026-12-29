@@ -1,0 +1,85 @@
+[
+  {
+    "recording_id": "rec-0001",
+    "created_at": "2026-11-04T08:55:00Z",
+    "tags": ["featured", "mode:a", "region:east"],
+    "meta": {
+      "score": 930,
+      "players": 6,
+      "mode": "a",
+      "ranked": true
+    }
+  },
+  {
+    "recording_id": "rec-0002",
+    "created_at": "2026-11-04T08:38:00Z",
+    "tags": ["featured", "mode:b"],
+    "meta": {
+      "score": 410,
+      "players": 4,
+      "mode": "b",
+      "ranked": false
+    }
+  },
+  {
+    "recording_id": "rec-0003",
+    "created_at": "2026-11-04T08:12:00Z",
+    "tags": ["mode:a", "region:west"],
+    "meta": {
+      "score": 720,
+      "players": 8,
+      "mode": "a",
+      "ranked": true,
+      "stats": {
+        "total": 12
+      }
+    }
+  },
+  {
+    "recording_id": "rec-0004",
+    "created_at": "2026-11-04T07:45:00Z",
+    "tags": ["featured", "mode:a"],
+    "meta": {
+      "score": 655,
+      "players": 4,
+      "mode": "a"
+    }
+  },
+  {
+    "recording_id": "rec-0005",
+    "created_at": "2026-11-04T06:50:00Z",
+    "tags": ["highlight"],
+    "meta": {
+      "players": 2,
+      "mode": "c"
+    }
+  },
+  {
+    "recording_id": "rec-0006",
+    "created_at": "2026-11-04T05:50:00Z",
+    "tags": ["mode:b", "region:east"],
+    "meta": {
+      "score": 88,
+      "players": 4,
+      "mode": "b",
+      "ranked": true
+    }
+  },
+  {
+    "recording_id": "rec-0007",
+    "created_at": "2026-11-04T04:40:00Z",
+    "tags": ["featured"],
+    "meta": {
+      "score": "n/a",
+      "players": 6
+    }
+  },
+  {
+    "recording_id": "rec-0008",
+    "created_at": "2026-11-04T03:20:00Z",
+    "tags": [],
+    "meta": {
+      "note": "manual upload"
+    }
+  }
+]

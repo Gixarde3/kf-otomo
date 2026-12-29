@@ -1,0 +1,671 @@
+# OP-1: the alerting rules, loaded through `rule_files` in prometheus.yml and
+# mounted at /etc/prometheus/alerts.yml beside it in compose.yaml.
+#
+# Alertmanager receives these (prometheus.yml `alerting:`) and, when
+# deploy/secrets/alertmanager/discord_webhook exists, posts them to Discord
+# (alertmanager.yml, docs/guide/alerts.md). They are also visible on Prometheus
+# itself - the /alerts page and /api/v1/alerts.
+#
+# Every rule carries a `severity` label ("critical" or "warning"), which the
+# Alertmanager route selects on, and a `summary`/`description` pair so the
+# /alerts page says which service and what happened without reading the expr.
+#
+# Several copies of a service (design/38-replica-audit.md §6). A gauge that reports a
+# database-wide or otherwise global number is set to the same value by every copy, so
+# it is aggregated with max over the copies, never sum: `max without (instance)`, or
+# `max by (<the gauge's own labels>)` where the rule wants fewer labels. Today these
+# are allocator_servers, matchmaker_queue_depth, otomo_online_players,
+# economy_ledger_imbalance and the economy_reconcile_* gauges (the newest pass of any
+# copy), the telemetry_crash_*, telemetry_sessions_30d and telemetry_log_volume_*
+# gauges, patch_recording_stored_*, patch_recording_reported_open,
+# patch_recording_pending_review and patch_cdn_present_blobs, ops_enforcers_ahead (read
+# from the enforcer record every copy shares), and ops_update_cache_* (reported by the one
+# copy that reconciles). Counters and per-copy gauges (requests,
+# sessions a gameplay proxy holds, go_*) are summed. Gauges of a copy's own state
+# whose worst copy matters (gate_snapshot_age_seconds, ops_snapshot_age_seconds) are
+# compared per copy or with max. While Prometheus scrapes each job by its Compose name
+# there is one series per job and max equals sum; with a target per copy only max
+# stays right.
+
+groups:
+  - name: otomo-m1
+    rules:
+      # A target being down is the one signal that explains a blank panel and a
+      # failed health probe at the same time. These are the player-facing Go
+      # services whose absence a player notices: auth (login), session (the
+      # profile/party path), patch (releases), allocator (the game-server pool)
+      # gateway (the player edge), ops, whose snapshot every gate reads (02-ops-gates
+      # R65; OpsServiceDown below is the same signal said by name), and the matchmaker,
+      # without which nobody can queue (03-matchmaker §10; MatchmakerDown below). 1m rides
+      # out a 15s scrape and a restart while still describing the current outage. `up`
+      # carries the target's `service` label, so the summary names the service without
+      # hard-coding it.
+      - alert: PlayerServiceDown
+        expr: up{job=~"auth|session|patch|allocator|gateway|gameplay-proxy|ops|matchmaker"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.service }} is down"
+          description: >-
+            Prometheus has failed to scrape {{ $labels.service }} (job
+            {{ $labels.job }}) for at least 1 minute. Its metrics and every
+            Dashboard panel built on them are stale.
+          runbook_url: https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#playerservicedown
+
+      # The pool has servers but none a new allocation can use: every one is
+      # reserved or busy. This is the dispatch failure a player sees as "no
+      # servers available", and it is kept separate from an empty pool (below)
+      # because the fix is to free or replace a server, not to start a fleet.
+      # `reserved` counts against free because a reserved server is not
+      # available to the next player; `dead` is excluded on purpose.
+      - alert: NoFreeGameServers
+        expr: max(allocator_servers{state="free"}) == 0 and sum(max by (state) (allocator_servers{state=~"free|reserved|busy"})) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Allocator has servers but none free"
+          description: >-
+            allocator_servers{state="free"} is 0 while the pool is
+            non-empty, so every allocation is refused even though servers are
+            registered. Check for servers stuck reserved or busy.
+          runbook_url: https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#nofreegameservers
+
+      # No live game server is registered at all. This is expected until ticket
+      # GS-1 deploys the first game servers, which is why it is a warning rather
+      # than a page; after GS-1 an empty pool is a real loss of capacity. 5m
+      # tolerates a single restart or the allocator's registry reconnecting.
+      - alert: GameServerPoolEmpty
+        expr: sum(max by (state) (allocator_servers{state=~"free|reserved|busy"})) == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Allocator game-server pool is empty"
+          description: >-
+            No free, reserved or busy game server has been registered for 5
+            minutes. Expected until game servers are deployed (ticket GS-1);
+            after that, players cannot be allocated a server.
+          runbook_url: https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#gameserverpoolempty
+
+      # 01-auth R27: account creation far above its usual rate, the signal of
+      # scripted mass creation that the per-address quota does not stop when it is
+      # spread over many addresses. The baseline is the median of the 15-minute
+      # creation rate over the trailing 24 hours, sampled every 15 minutes, so one
+      # busy launch hour does not move it much. A deployment with almost no
+      # sign-ups has a median of 0, so there any 10 minutes of steady creation
+      # fires; that is the honest reading of "ten times the usual" when the usual
+      # is nothing.
+      - alert: AccountCreationSpike
+        expr: >-
+          rate(auth_accounts_created_total{method="device"}[15m])
+            > 10 * quantile_over_time(0.5, rate(auth_accounts_created_total{method="device"}[15m])[24h:15m])
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service }} is creating device accounts at over ten times its usual rate"
+          description: >-
+            rate(auth_accounts_created_total{method="device"}[15m]) has been above
+            ten times its trailing 24-hour median for 10 minutes. Check
+            auth_logins_total{result="quota"} and the auth_login_event rows with
+            created_account = true for where the creations come from.
+          runbook_url: https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#accountcreationspike
+
+      # 01-auth R27: a spent refresh token came back after the grace window, so the
+      # family was revoked. That is either a thief replaying a stolen token or a
+      # client with a refresh bug; both need a look. The account and family are in
+      # auth's refresh_token_reuse warning line.
+      - alert: RefreshTokenReuseDetected
+        expr: increase(auth_refresh_total{result="reuse_detected"}[15m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service }} revoked a refresh family for token reuse"
+          description: >-
+            auth_refresh_total{result="reuse_detected"} increased in the last 15
+            minutes: a refresh token that was already exchanged was presented
+            again outside the grace window, and its whole family was revoked.
+            auth's refresh_token_reuse log line names the account and family.
+          runbook_url: https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#refreshtokenreusedetected
+
+      # F-10: one key is the resting state, and two is a rotation in progress. A rotation
+      # takes under an hour, so two hours away from one means it was left half done: a
+      # key that may have been meant to go is still trusted by every verifier. Not
+      # `!= 2`, as F-10 suggests, because the service rests on one key.
+      - alert: SigningKeyRotationUnfinished
+        expr: auth_jwks_keys_active != 1
+        for: 2h
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service }} has published {{ $value }} signing keys for two hours"
+          description: >-
+            auth_jwks_keys_active has not been 1 for two hours, so a key rotation
+            was left unfinished. Finish it with the runbook in deploy/README.md,
+            "Rotating the signing key". The gauge changes on SIGHUP.
+          runbook_url: https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#signingkeyrotationunfinished
+
+      # design/21 §12: Steam or Google has not answered for ten minutes, so
+      # that way of signing in is failing with 503 provider_unavailable. Device sign-in
+      # and the other provider are unaffected.
+      - alert: AuthProviderUnavailable
+        expr: sum by (service, method) (increase(auth_provider_checks_total{result="unavailable"}[5m])) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service }} cannot reach {{ $labels.method }} for sign-in"
+          description: >-
+            auth_provider_checks_total{result="unavailable"} has risen for 10 minutes:
+            {{ $labels.method }} sign-in and linking answer 503 provider_unavailable.
+            Check the provider's status page and auth's egress to it; the warn lines
+            say whether it was a timeout, a network error or a status.
+          runbook_url: https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#authproviderunavailable
+
+      # design/21 §12: the provider refused this deployment's own credentials (a revoked
+      # or wrong Steam publisher key), so every sign-in with it fails until an operator
+      # fixes the secret. One is enough: it never fixes itself.
+      - alert: AuthProviderKeyRefused
+        expr: sum by (service, method) (increase(auth_provider_checks_total{result="key_refused"}[15m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.method }} refused {{ $labels.service }}'s own credentials"
+          description: >-
+            auth_provider_checks_total{result="key_refused"} increased: {{ $labels.method }}
+            rejected the key or client secret this deployment presents, so its sign-in
+            is down. Replace the secret named in auth's error line (for Steam,
+            deploy/secrets/auth_steam_webapi.key) and restart auth.
+          runbook_url: https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#authproviderkeyrefused
+
+  # The ops gates (design/25-ops-gates.md). The gate is an
+  # availability control, so most of these say a gate may be deciding with old policy,
+  # not that players are being refused.
+  - name: otomo-ops-gates
+    rules:
+      # Ops answers the snapshot every enforcer reads. Enforcers keep the one they hold
+      # (§15), so the first symptom is GateSnapshotStale, not a refusal.
+      - alert: OpsServiceDown
+        expr: up{job="ops"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "ops is down"
+          description: >-
+            Prometheus has failed to scrape ops for at least 1 minute. Enforcers keep
+            the snapshot they hold, and one that starts now holds none and gates
+            nothing until ops is back.
+          runbook_url: https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#opsservicedown
+
+      # An enforcer with GATE_SNAPSHOT_URL set has let requests through because it has
+      # never held a snapshot: ops was unreachable when it started, or its key is
+      # wrong. Unarmed means no gate at all (§15), so a window it should enforce is not.
+      - alert: GateSnapshotNeverFetched
+        expr: increase(gate_snapshot_missing_total[5m]) > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.service }} has never fetched the gate snapshot"
+          description: >-
+            {{ $labels.service }} has let requests through ungated for 5 minutes
+            because it holds no snapshot. Check that ops is up and that the
+            enforcer's ops key (GATE_SERVICE_KEY_PATH) is the one ops admits.
+          runbook_url: https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#gatesnapshotneverfetched
+
+      # The snapshot an enforcer holds has not been confirmed with ops for two minutes:
+      # it is still enforced (a window lives in the snapshot, not in its age), but an
+      # edit made since will not reach players.
+      - alert: GateSnapshotStale
+        expr: gate_snapshot_age_seconds > 120
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service }}'s gate snapshot is {{ $value | humanizeDuration }} old"
+          description: >-
+            {{ $labels.service }} has not confirmed its snapshot with ops for over two
+            minutes. It keeps enforcing the one it holds; a maintenance or update edit
+            made since then has not reached it. See gate_snapshot_fetch_errors_total
+            for why.
+          runbook_url: https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#gatesnapshotstale
+
+      # Ops rebuilds the snapshot every 5 s. A minute without a good rebuild means the
+      # database read is failing, and every edit since is invisible to the enforcers.
+      - alert: OpsSnapshotBuildStalled
+        expr: ops_snapshot_age_seconds > 60
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "ops has served the same snapshot for {{ $value | humanizeDuration }}"
+          description: >-
+            ops has not rebuilt its snapshot for over a minute; it rebuilds every
+            5 seconds. Edits are stored but not served. Check ops's log for the
+            rebuild error and its Postgres connection.
+          runbook_url: https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#opssnapshotbuildstalled
+
+      # An enforcer holds a snapshot revision above the one ops serves, so it refuses ops's
+      # snapshot as older and keeps enforcing what it holds: a window or gate saved since
+      # is not in force there, though the save succeeded. Saving again recovers it.
+      - alert: OpsEnforcerAhead
+        expr: max without (instance) (ops_enforcers_ahead) > 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $value }} enforcer(s) hold a revision above ops's snapshot"
+          description: >-
+            ops serves a snapshot revision below one its enforcers hold, so they refuse
+            the current maintenance and update policy and keep the one they have. ops's
+            log names each enforcer and both revisions. Save the maintenance record or
+            the update gate again: the save takes a revision above every held one.
+          runbook_url: https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#opsenforcerahead
+
+      # The enforcer's side of the same thing: it was offered a snapshot below the one it
+      # holds and refused it, which is the designed protection against a restored ops, but
+      # also means the policy ops is serving is not the one this service enforces.
+      - alert: GateSnapshotRefusedAsOlder
+        expr: increase(gate_snapshot_fetch_errors_total{reason="revision_regression"}[5m]) > 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.service }} refuses ops's snapshot as older than the one it holds"
+          description: >-
+            {{ $labels.service }} keeps being offered a gate snapshot whose revision is
+            below the one it holds, and refuses it. It keeps enforcing its own, so a
+            maintenance or update edit is not in force there. Its log names both
+            revisions; see OpsEnforcerAhead.
+          runbook_url: https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#gatesnapshotrefusedasolder
+
+      # The reconciler's poll found a release its watch had not delivered. It corrected
+      # the cache, so the gate is right now; repeated drift means notifications are
+      # being lost between Patch and ops.
+      - alert: UpdateCacheDrift
+        expr: increase(ops_update_cache_drift_total[15m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "ops's update cache drifted from Patch on {{ $labels.channel }}"
+          description: >-
+            The reconciler's poll found a {{ $labels.channel }} release (source
+            {{ $labels.source }}) that its watch had not applied. The cache has been
+            corrected; repeated drift means Patch's notifications are not reaching ops.
+          runbook_url: https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#updatecachedrift
+
+      # A hard close is in force. Silence it for a planned window; its job is to catch
+      # one nobody meant to leave on.
+      - alert: MaintenanceActive
+        expr: ops_maintenance_mode{mode="hard"} == 1
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "hard maintenance is in force"
+          description: >-
+            The effective maintenance mode is hard: player routes outside the
+            window's exemptions are refused with 503. If this window is planned,
+            silence the alert for it; if not, set the mode to off on the
+            Maintenance page.
+          runbook_url: https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#maintenanceactive
+
+      # An enforcer's clock disagrees with ops's by more than a minute. The offset is
+      # applied (clamped at 300 s), so windows still open on ops's time, but the host
+      # needs NTP fixed before the clamp is reached.
+      - alert: ClockOffsetHigh
+        expr: abs(gate_clock_offset_seconds) > 60
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service }}'s clock is {{ $value | humanizeDuration }} off ops's"
+          description: >-
+            {{ $labels.service }} measures its clock more than a minute away from
+            ops's server_time. Schedule maths applies the offset, clamped at
+            GATE_CLOCK_OFFSET_MAX; fix the host's time sync before it is reached.
+          runbook_url: https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#clockoffsethigh
+
+  # The matchmaker (03-matchmaker §10; design/19 MD-2). The queue is rows, so a
+  # matchmaker that is down loses nothing; what these say is that players are waiting.
+  - name: otomo-matchmaker
+    rules:
+      # Nobody can queue, read their queue or reconnect to a match while the matchmaker is
+      # down. Queued parties keep their place: the queue is in Postgres.
+      - alert: MatchmakerDown
+        expr: up{job="matchmaker"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "matchmaker is down"
+          description: >-
+            Prometheus has failed to scrape the matchmaker for at least 1 minute.
+            Players cannot queue or reconnect; queued parties keep their place and
+            are formed again when it is back.
+          runbook_url: https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#matchmakerdown
+
+      # Parties are waiting in a pool and no match has formed there for a minute: the one
+      # signal that means players are waiting for nothing. It is per pool, and a pool with
+      # no formed series at all (nothing has ever formed there since the start) still
+      # counts, which is what `unless` gives over `and ... == 0`. A pool thinner than its
+      # match_size also fires it until max_wait ends the wait; that is the spec's rule.
+      - alert: MatchmakerQueueStalled
+        expr: >-
+          max by (pool) (matchmaker_queue_depth) > 0
+          unless on (pool)
+          sum by (pool) (increase(matchmaker_matches_total{result="formed"}[1m])) > 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "pool {{ $labels.pool }} has parties waiting and no match is forming"
+          description: >-
+            {{ $value }} parties are waiting in pool {{ $labels.pool }} and no match has
+            formed there for at least 3 minutes. Check
+            matchmaker_formation_attempts_total for the reason (no_rules,
+            placement_failed, not_enough) and MatchmakerNoCapacity.
+          runbook_url: https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#matchmakerqueuestalled
+
+      # The Allocator has answered no_capacity to a reservation in each of the last ten
+      # minutes. Players see a longer wait, never an error (R17): the parties stay queued
+      # and are tried again.
+      - alert: MatchmakerNoCapacity
+        expr: increase(matchmaker_allocator_calls_total{result="no_capacity"}[5m]) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "the allocator has no server for the matchmaker's matches"
+          description: >-
+            The Allocator has refused match reservations with no_capacity for 10
+            minutes. The parties stay queued until a server is free; register more game
+            servers or free the ones held.
+          runbook_url: https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#matchmakernocapacity
+
+  # The nightly backup (deploy/scripts/backup.sh). The series come from the
+  # node_exporter textfile collector reading otomo_backup.prom, which backup.sh and
+  # backup-alert.sh write (see deploy/docs/BACKUP.md "Failure alert"). A job that never
+  # ran leaves no series, which is why the absence of the metric is itself a rule.
+  - name: otomo-backup
+    rules:
+      # The timer fires daily at 03:00 with up to 45 minutes of jitter, so a healthy
+      # last-success is never more than ~24h45m old; 26h leaves a margin for a slow run
+      # and still flags a single missed night the same morning.
+      - alert: BackupStale
+        expr: time() - otomo_backup_last_success_timestamp_seconds{job="node_exporter"} > 26 * 3600
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "no successful backup in the last 26 hours"
+          description: >-
+            otomo_backup_last_success_timestamp_seconds is more than 26 hours old. Check
+            journalctl -u otomo-backup.service and the last-failure.txt in the backup
+            status directory.
+          runbook_url: https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#backupstale
+
+      # The last attempt failed (dump, encryption or offsite verification). The previous
+      # good archive still exists; this fires on the failure itself, not 26 hours later.
+      - alert: BackupFailed
+        expr: otomo_backup_last_run_success{job="node_exporter"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "the last backup run failed"
+          description: >-
+            otomo_backup_last_run_success is 0. See last-failure.txt in the backup status
+            directory and journalctl -u otomo-backup.service.
+          runbook_url: https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#backupfailed
+
+      # offsite=none, or the last upload failed: the archive exists only on this host.
+      - alert: BackupNoOffsiteCopy
+        expr: otomo_backup_offsite_enabled{job="node_exporter"} == 0
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "the last backup has no verified offsite copy"
+          description: >-
+            otomo_backup_offsite_enabled is 0: OTOMO_BACKUP_OFFSITE is none, or the last
+            upload failed verification. A host or disk loss loses the data and the keys.
+          runbook_url: https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#backupnooffsitecopy
+
+      # The timer was never installed, or the textfile directory is not mounted into
+      # node_exporter. Without this rule that state looks identical to "all is well".
+      - alert: BackupMetricsMissing
+        expr: absent(otomo_backup_last_success_timestamp_seconds{job="node_exporter"})
+        for: 2h
+        labels:
+          severity: warning
+        annotations:
+          summary: "no backup metrics are being exported"
+          description: >-
+            otomo_backup_last_success_timestamp_seconds has been absent for 2 hours. The
+            backup timer is not installed or has never succeeded, or node_exporter cannot
+            read the textfile directory.
+          runbook_url: https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#backupmetricsmissing
+
+      # The weekly restore test (deploy/scripts/restore-test.sh, otomo-restore-test.timer) runs
+      # on a restore-test host and writes otomo_restore_test.prom there. Neither rule fires where
+      # the metric does not exist: a stack whose archives are tested elsewhere is not alerted.
+      # Its last attempt failed: the newest archive is stale, did not decrypt, did not restore,
+      # or restored data that fails the verification or integrity queries.
+      - alert: RestoreTestFailed
+        expr: otomo_restore_test_last_run_success == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "the last restore test of the newest backup failed"
+          description: >-
+            restore-test.sh could not restore the newest backup archive and verify it, so the
+            backups are not proven restorable. The reason is in restore-test-last-failure.txt
+            in the status directory and in journalctl -u otomo-restore-test.
+          runbook_url: https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#restoretestfailed
+
+      # No passing restore test for 8 days: the weekly timer has stopped, or every run since has
+      # failed or been killed. The 8 days follow from the weekly schedule in
+      # otomo-restore-test.timer; change them together.
+      - alert: RestoreTestStale
+        expr: time() - otomo_restore_test_last_success_timestamp_seconds > 8 * 86400
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "no restore test has passed for {{ $value | humanizeDuration }}"
+          description: >-
+            otomo_restore_test_last_success_timestamp_seconds is more than 8 days old. Check
+            systemctl list-timers otomo-restore-test.timer and journalctl -u otomo-restore-test
+            on the restore-test host.
+          runbook_url: https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#restoreteststale
+
+  # The economy ledger's reconciliation. The economy service compares every
+  # cached balance with the sum of its entries (ECONOMY_RECONCILE_INTERVAL, 24h by default)
+  # and publishes the result; it repairs nothing, so these alerts are how a human finds out.
+  - name: otomo-economy
+    rules:
+      # Any drift at all is a page: the cache is the number a player spends from, and the
+      # ledger is the number the books are kept from. The two disagreeing means money was
+      # created or destroyed outside the ledger's transaction. The gauge holds its value
+      # between passes (a failed pass leaves it alone), so a standing drift keeps firing
+      # until an operator repairs it and a later pass reads zero. The 1m `for` is the
+      # configured window; there is no count threshold, one account is enough.
+      - alert: EconomyLedgerDrift
+        expr: max without (instance) (economy_ledger_imbalance) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.service }}: {{ $value }} account(s) disagree with the ledger"
+          description: >-
+            The last reconciliation found accounts whose cached balance does not equal
+            the sum of their ledger entries. The service logs each one by account id
+            ("ledger imbalance"), and GET /api/admin/economy/reconciliation lists them.
+            Nothing was repaired.
+          runbook_url: https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#economyledgerdrift
+
+      # The last pass failed (the database was unreachable, the query errored): its
+      # last-run time moved on and its last-success time did not. A failed pass learns
+      # nothing, so a drift check that fails every day is a drift check that never ran.
+      - alert: EconomyReconcileFailing
+        expr: >-
+          max without (instance) (economy_reconcile_last_run_timestamp_seconds)
+          > max without (instance) (economy_reconcile_last_success_timestamp_seconds)
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service }}'s ledger reconciliation is failing"
+          description: >-
+            The most recent reconciliation pass failed, so the ledger has not been
+            checked since the last success. See economy_reconcile_runs_total{result="failed"}
+            and the "ledger reconciliation failed" log line.
+          runbook_url: https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#economyreconcilefailing
+
+      # No pass has completed for two intervals: the job is wedged, or has failed for two
+      # periods in a row, or never succeeded (the success time is 0 until the first). The
+      # interval is published by the service, so the threshold follows the configuration.
+      - alert: EconomyReconcileStale
+        expr: >-
+          time() - max without (instance) (economy_reconcile_last_success_timestamp_seconds)
+          > 2 * max without (instance) (economy_reconcile_interval_seconds)
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service }} has not reconciled the ledger for {{ $value | humanizeDuration }}"
+          description: >-
+            No reconciliation pass has completed for more than two intervals
+            (economy_reconcile_interval_seconds). Drift cannot be seen while the check
+            is not running.
+          runbook_url: https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#economyreconcilestale
+
+      # A store's or a payment processor's notification (a refund, a renewal, a revoked purchase)
+      # was answered with a 5xx. The sender retries, so nothing is lost yet; a run of them means
+      # refunds and revocations are not being recorded.
+      - alert: EconomyWebhookFailing
+        expr: sum by (service, route) (increase(economy_http_requests_total{route=~"/webhooks/economy/.*", status=~"5.."}[15m])) > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service }} is failing store notifications on {{ $labels.route }}"
+          description: >-
+            economy has answered {{ $labels.route }} with a 5xx for 15 minutes. The store
+            retries, but refunds and revocations are not recorded until it succeeds. See
+            economy's log for the error.
+          runbook_url: https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#economywebhookfailing
+
+      # Deliveries that do not verify (400 invalid_notification): after a rotation, the webhook
+      # secret or the store's root certificates no longer match what the sender signs with, or
+      # someone is posting forged notifications. Three in half an hour is not one stray request.
+      - alert: EconomyWebhookRejected
+        expr: sum by (service, route) (increase(economy_http_requests_total{route=~"/webhooks/economy/.*", status="400"}[30m])) >= 3
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service }} is refusing notifications on {{ $labels.route }} that do not verify"
+          description: >-
+            {{ $value }} deliveries to {{ $labels.route }} in 30 minutes did not verify. Check the
+            webhook secret and store credentials (docs/guide/key-rotation.md) and the source of the
+            requests in the edge's log.
+          runbook_url: https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#economywebhookrejected
+
+      # A studio hook (design/44) is failing: its service errors or times out, its secret is
+      # missing, or its audit row cannot be written. The hook's own failure policy decides what the
+      # player got; the studio's rule did not run.
+      - alert: EconomyHookFailing
+        expr: sum by (service, hook) (increase(economy_hook_runs_total{status=~"error|timeout|no_secret|audit_failed"}[15m])) > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "economy hook {{ $labels.hook }} is failing"
+          description: >-
+            economy_hook_runs_total for {{ $labels.hook }} has recorded error, timeout, no_secret or
+            audit_failed runs for 15 minutes, so the studio's rule is not being applied. The
+            status label says which.
+          runbook_url: https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#economyhookfailing
+
+  # The fleet service (compose profile `fleet`; its scrape job is optional/fleet.yml). Nothing here
+  # fires on a stack that does not run it.
+  - name: otomo-fleet
+    rules:
+      # Calls the control plane relays to a region's Allocator are failing: cross-region
+      # placements in that region fail and its players wait.
+      - alert: FleetRelayFailing
+        expr: sum by (service, region) (increase(fleet_relay_calls_total{result=~"unreachable|timeout|5xx"}[10m])) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "calls relayed to region {{ $labels.region }} are failing"
+          description: >-
+            fleet_relay_calls_total for region {{ $labels.region }} has recorded unreachable,
+            timeout or 5xx results for 10 minutes. Check the region's link (the fleet view in the
+            admin website) and its Allocator.
+          runbook_url: https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#fleetrelayfailing
+
+      # The regional link refused a client certificate: an expired or revoked certificate, one
+      # from another CA, or a region that missed its renewal.
+      - alert: FleetLinkRefused
+        expr: sum by (service, reason) (increase(fleet_link_refused_total[15m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "the fleet link refused a client certificate ({{ $labels.reason }})"
+          description: >-
+            fleet_link_refused_total increased with reason {{ $labels.reason }}. A region or
+            federation member whose certificate expired or was revoked cannot connect until it is
+            enrolled again.
+          runbook_url: https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#fleetlinkrefused
+
+  # The alert path itself. These cannot reach Discord when Discord or Alertmanager is the
+  # thing that broke; they show on Prometheus /alerts and in the Alertmanager page, which is
+  # where to look when messages stop (docs/guide/alerts.md).
+  - name: otomo-alerting
+    rules:
+      - alert: AlertmanagerDown
+        expr: up{job="alertmanager"} == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "alertmanager is down, so alerts are not being delivered"
+          description: >-
+            Prometheus cannot scrape alertmanager:9093. Rules still fire here, but nothing is
+            grouped or sent. Check docker compose logs alertmanager.
+          runbook_url: https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#alertmanagerdown
+
+      # A send to a receiver failed: a deleted webhook (404), an unreadable webhook file, or
+      # Discord being unreachable. The integration label says which receiver.
+      - alert: AlertNotificationsFailing
+        expr: sum by (integration) (increase(alertmanager_notifications_failed_total{job="alertmanager"}[15m])) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "alertmanager cannot deliver {{ $labels.integration }} notifications"
+          description: >-
+            alertmanager_notifications_failed_total is rising for {{ $labels.integration }}.
+            Check docker compose logs alertmanager and that the webhook still exists.
+          runbook_url: https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#alertnotificationsfailing
+
+      # Prometheus could not hand alerts to Alertmanager at all.
+      - alert: AlertsNotReachingAlertmanager
+        expr: increase(prometheus_notifications_dropped_total{job="prometheus"}[15m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "prometheus is dropping alerts it cannot send to alertmanager"
+          description: >-
+            prometheus_notifications_dropped_total is rising. Alertmanager is unreachable or
+            rejecting what Prometheus sends.
+          runbook_url: https://github.com/otomo-live/otomo/blob/main/docs/guide/runbook.md#alertsnotreachingalertmanager

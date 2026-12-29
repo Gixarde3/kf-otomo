@@ -1,0 +1,4 @@
+{
+  "audience": "server",
+  "description": "The battle-point policy: which rule types an award may name, where players start and the floor and ceiling points are held between, the named outcomes a server may report, and the tiers those points buy. The seeded draft is illustrative example data (round numbers, placeholder tier names); an instance publishes its own."
+}

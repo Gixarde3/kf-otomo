@@ -1,0 +1,29 @@
+#!/bin/sh
+# Installed as /usr/local/sbin/otomo-edge-reload by deploy/edge/certbot.sh and
+# recorded by certbot as the certificate's deploy hook: after every issue and
+# renewal it tells each edge container to re-render (bootstrap → TLS on the first
+# certificate) and reload nginx gracefully. certbot skips deploy hooks on dry runs.
+#
+# Every running `edge` container, not the first one found: with several copies
+# (design/38-replica-audit.md, edge) a copy that missed the reload would keep
+# serving the old certificate until it expired. One failed reload does not stop
+# the others; the hook exits non-zero afterwards so certbot reports it.
+set -eu
+cids=$(docker ps -q \
+    --filter label=com.docker.compose.project=otomo \
+    --filter label=com.docker.compose.service=edge)
+if [ -z "$cids" ]; then
+    logger -t otomo-edge "certificate renewed but no edge container is running; it will pick the certificate up when it starts"
+    exit 0
+fi
+failed=0
+for cid in $cids; do
+    if out=$(docker exec "$cid" edge-reload 2>&1); then
+        printf '%s\n' "$out" | logger -t otomo-edge
+    else
+        printf '%s\n' "$out" | logger -t otomo-edge
+        logger -t otomo-edge "edge container $cid: edge-reload failed; it still serves the previous certificate"
+        failed=1
+    fi
+done
+exit "$failed"

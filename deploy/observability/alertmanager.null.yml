@@ -1,0 +1,10 @@
+# Used when there is no Discord webhook yet. Alerts are still received, grouped and
+# shown in Alertmanager's own page, but nothing leaves the host. Create
+# deploy/secrets/alertmanager/discord_webhook and restart the alertmanager service
+# to start sending (docs/guide/alerts.md).
+route:
+  receiver: nowhere
+  group_by: [alertname, service]
+
+receivers:
+  - name: nowhere

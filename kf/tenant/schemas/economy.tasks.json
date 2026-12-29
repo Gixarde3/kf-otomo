@@ -1,0 +1,292 @@
+{
+  "type": "object",
+  "title": "economy.tasks",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "required": [
+    "tracks"
+  ],
+  "properties": {
+    "tracks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "term",
+          "steps"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Track id"
+          },
+          "term": {
+            "type": "object",
+            "title": "Term",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "end": {
+                "type": "string",
+                "title": "End (RFC 3339)",
+                "description": "A window term only."
+              },
+              "kind": {
+                "enum": [
+                  "lifetime",
+                  "daily",
+                  "weekly",
+                  "window"
+                ],
+                "type": "string",
+                "title": "Kind"
+              },
+              "start": {
+                "type": "string",
+                "title": "Start (RFC 3339)",
+                "description": "A window term only."
+              },
+              "reset_hour": {
+                "type": "integer",
+                "title": "Reset hour (UTC)",
+                "maximum": 23,
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "target",
+                "class"
+              ],
+              "properties": {
+                "class": {
+                  "type": "string",
+                  "title": "Reward class",
+                  "description": "Must be a class economy.rules defines."
+                },
+                "target": {
+                  "type": "integer",
+                  "title": "Target",
+                  "minimum": 1
+                }
+              },
+              "additionalProperties": false
+            },
+            "title": "Steps",
+            "minItems": 1
+          },
+          "repeat": {
+            "type": "boolean",
+            "title": "Repeat",
+            "description": "The last step may be claimed again, restarting the ladder."
+          },
+          "counter": {
+            "type": "string",
+            "title": "Counter",
+            "description": "The progress counter this track reads, e.g. battle.win. Absent on a fact track."
+          },
+          "on": {
+            "type": "string",
+            "title": "Fact",
+            "description": "The declared fact this track listens to. A track names this or a counter, never both."
+          },
+          "when": {
+            "$ref": "#/$defs/condition",
+            "title": "Condition",
+            "description": "Which reports of the fact count: all/any/not over eq, neq, lt, lte, gt, gte, in, contains. At most 8 deep and 32 leaves."
+          },
+          "measure": {
+            "type": "object",
+            "title": "Measure",
+            "description": "What one matching report adds: count 1, the sum or max of an integer field, or a streak. Absent means count 1.",
+            "minProperties": 1,
+            "maxProperties": 1,
+            "properties": {
+              "count": {
+                "const": 1
+              },
+              "sum": {
+                "type": "string"
+              },
+              "max": {
+                "type": "string"
+              },
+              "streak": {
+                "type": "object",
+                "required": [
+                  "continue",
+                  "reset"
+                ],
+                "properties": {
+                  "continue": {
+                    "$ref": "#/$defs/condition"
+                  },
+                  "reset": {
+                    "$ref": "#/$defs/condition"
+                  }
+                },
+                "additionalProperties": false,
+                "description": "Consecutive successes: continue holds -> +1, else reset holds -> 0, else unchanged. Steps are held to best."
+              }
+            },
+            "additionalProperties": false
+          },
+          "counter_mode": {
+            "enum": [
+              "cumulative",
+              "gauge"
+            ],
+            "type": "string",
+            "title": "Counter mode",
+            "description": "A counter track only. cumulative adds each reported delta; gauge sets the present value and keeps its high-water mark, which the steps are held to."
+          },
+          "auto_claim": {
+            "type": "boolean",
+            "title": "Auto-claim",
+            "description": "Pay a step's reward class in the report that reaches it, once, instead of waiting for the player to claim."
+          }
+        },
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "counter"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "on"
+                  ]
+                },
+                {
+                  "required": [
+                    "when"
+                  ]
+                },
+                {
+                  "required": [
+                    "measure"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "required": [
+              "on"
+            ],
+            "not": {
+              "required": [
+                "counter"
+              ]
+            }
+          }
+        ]
+      },
+      "title": "Tracks"
+    },
+    "facts": {
+      "type": "object",
+      "title": "Facts",
+      "description": "What a game server may report: a fact name and the typed, closed set of fields every report of it carries.",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "fields"
+        ],
+        "properties": {
+          "fields": {
+            "type": "object",
+            "additionalProperties": {
+              "enum": [
+                "boolean",
+                "text",
+                "integer",
+                "number",
+                "timestamp"
+              ],
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "description": "Facts and tracks: a game server reports a declared fact; a track listens (on), decides which reports count (when), says what one adds (measure), and pays a reward class at each step. A legacy counter track names a counter instead. Read by services/economy (design/24 section 2.1, design/30).",
+  "additionalProperties": false,
+  "$defs": {
+    "condition": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "all"
+          ],
+          "properties": {
+            "all": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/condition"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "any"
+          ],
+          "properties": {
+            "any": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/condition"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "not"
+          ],
+          "properties": {
+            "not": {
+              "$ref": "#/$defs/condition"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "field"
+          ],
+          "properties": {
+            "field": {
+              "type": "string"
+            }
+          },
+          "patternProperties": {
+            "^(eq|neq|lt|lte|gt|gte|in|contains)$": {}
+          },
+          "minProperties": 2,
+          "maxProperties": 2,
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}

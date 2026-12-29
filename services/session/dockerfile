@@ -1,0 +1,24 @@
+# The build stage runs on the build machine's own platform and cross-compiles for the
+# image's (TARGETARCH), so a multi-arch release build needs no emulated compiler.
+FROM --platform=$BUILDPLATFORM golang:1.27.4-bookworm AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+# The shared gate evaluator, go.mod's replace => ../gatepolicy from /src. It is outside
+# this service's folder, so it comes in as a named build context (--build-context in
+# ci/services/Jenkinsfile, additional_contexts in deploy/compose.yaml).
+COPY --from=gatepolicy . /gatepolicy
+RUN --mount=type=cache,target=/go/pkg/mod go mod download
+COPY . .
+ARG TARGETARCH
+ARG GIT_SHA=dev
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w -X main.version=${GIT_SHA}" -o /out/session .
+
+# Distroless: no shell, no package manager, and a non-root user by default. This service
+# writes nothing to disk — its state is in Postgres and Valkey — so there is no volume to
+# create or own.
+FROM gcr.io/distroless/static-debian12:nonroot
+COPY --from=build /out/session /session
+EXPOSE 8080 8081 9090
+ENTRYPOINT ["/session"]
+CMD ["serve"]

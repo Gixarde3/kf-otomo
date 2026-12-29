@@ -1,0 +1,10 @@
+# The fleet service's scrape job (compose profile `fleet`: regions, console federation, the hop).
+# Not read from here: a host that runs the service copies this file into
+# deploy/observability/scrape.d/ and reloads Prometheus, as for telemetry.yml. The FleetRelayFailing
+# and FleetLinkRefused alerts (alerts.yml) read it. CI validates it together with prometheus.yml.
+scrape_configs:
+  - job_name: fleet
+    static_configs:
+      - targets: ["fleet:9090"]
+        labels:
+          service: fleet

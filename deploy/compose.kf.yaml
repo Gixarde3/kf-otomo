@@ -1,0 +1,60 @@
+# Kick-Flight's layer over compose.yaml. kf/deploy/up.sh names this file in OTOMO_COMPOSE_FILES, so every deploy script
+# loads it. Nothing here is published to the internet: Kick-Flight's API is otomo's only caller.
+networks:
+  kf-otomo:
+    name: kf-otomo
+    external: true
+
+x-off: &off
+  profiles: [kf-off]
+
+services:
+  # The API reaches these over the shared network, as otomo-<service>.
+  gateway:
+    networks:
+      kf-otomo:
+        aliases: [otomo-gateway]
+  config:
+    networks:
+      kf-otomo:
+        aliases: [otomo-config]
+    ports:
+      - "127.0.0.1:18093:8081" # the publisher reads the channel's current release here
+  economy:
+    networks:
+      kf-otomo:
+        aliases: [otomo-economy]
+  session:
+    networks:
+      kf-otomo:
+        aliases: [otomo-session]
+    environment:
+      SESSION_RULES_POLL: 10s # it starts before the ranks can be read; without them nobody reaches Home
+  chat:
+    networks:
+      kf-otomo:
+        aliases: [otomo-chat]
+  patch:
+    networks:
+      kf-otomo:
+        aliases: [otomo-patch]
+    environment:
+      PATCH_RECORDING_DISK_CAP: "2147483648" # replays: 2 GB, not 10
+  auth:
+    environment:
+      # Every player signs in through the API, so otomo sees one address. The default lets one address create five
+      # accounts an hour, which would lock everyone else out on the first day.
+      AUTH_CREATE_QUOTA_PER_IP_HOUR: "0"
+
+  # Monitoring needs more memory than the rest of the stack together. Kick-Flight has its own Health page.
+  dashboard:
+    depends_on: !override
+      admin-auth:
+        condition: service_started
+  prometheus: *off
+  alertmanager: *off
+  loki: *off
+  alloy: *off
+  node_exporter: *off
+  cadvisor: *off
+  postgres_exporter: *off

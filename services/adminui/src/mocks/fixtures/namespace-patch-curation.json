@@ -1,0 +1,263 @@
+{
+  "name": "patch.curation",
+  "audience": "server",
+  "description": "Opt-in rules that make Patch compute a recording list for you: a lookback window, filters on tags and on the recording's metadata, an optional numeric ranking and a size, recomputed on a schedule and served at GET /patch/v1/recordings?list=<name>. Seeded empty, so nothing is computed until an operator adds an enabled rule. A rule name may not also be a list in patch.curated.",
+  "schema": {
+    "schema_version": 1,
+    "created_by": "seed",
+    "created_by_name": "seed",
+    "created_at": "2026-09-01T00:00:00Z",
+    "body": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "Curation rules",
+      "description": "Rules Patch evaluates to build recording lists. Nothing here is specific to any game: tags and metadata paths are whatever your recordings carry, and you choose which to filter and rank on. Patch recomputes each enabled rule every 'refresh' and holds the result stable in between. The Patch service applies the same checks again when it loads the published document.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lists"],
+      "properties": {
+        "lists": {
+          "title": "Rules",
+          "description": "At most 32 rules. Empty means no list is computed.",
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/rule"
+          }
+        }
+      },
+      "$defs": {
+        "duration": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,5}(m|h|d)$"
+        },
+        "scalar": {
+          "type": ["string", "number", "boolean"],
+          "maxLength": 256
+        },
+        "path": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+){0,7}$"
+        },
+        "tag": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$"
+        },
+        "rule": {
+          "title": "Rule",
+          "description": "One computed list.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "enabled", "window", "refresh", "limit", "filters"],
+          "properties": {
+            "name": {
+              "title": "List name",
+              "description": "The name clients pass as ?list=. Lowercase letters, digits and '_.-', starting with a letter, at most 64 characters. Must not also be a list in patch.curated.",
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+            },
+            "enabled": {
+              "title": "Enabled",
+              "description": "When false the rule is kept but nothing is computed or served for it.",
+              "type": "boolean"
+            },
+            "window": {
+              "title": "Window",
+              "description": "How far back, by the recording's creation time, a recording may be to be considered. A whole number and one unit: m, h or d (for example 6h). 1m to 366d.",
+              "$ref": "#/$defs/duration"
+            },
+            "refresh": {
+              "title": "Refresh",
+              "description": "How often the list is recomputed. Between refreshes it does not change. A whole number and one unit: m, h or d (for example 3h). 1m to 7d.",
+              "$ref": "#/$defs/duration"
+            },
+            "limit": {
+              "title": "Size",
+              "description": "The most recordings the list holds, 1 to 500.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            },
+            "filters": {
+              "title": "Filters",
+              "description": "Conditions that must all hold. Empty selects every recording in the window.",
+              "type": "array",
+              "maxItems": 16,
+              "items": {
+                "$ref": "#/$defs/filter"
+              }
+            },
+            "order": {
+              "title": "Order",
+              "description": "Rank by a number in the recording's metadata. Recordings without a number there sort last. Ties go to the newer recording, then to the recording id. Without an order the list is newest first.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["meta", "direction"],
+              "properties": {
+                "meta": {
+                  "title": "Metadata path",
+                  "description": "Dot path into the recording's metadata, for example score or stats.total.",
+                  "$ref": "#/$defs/path"
+                },
+                "direction": {
+                  "title": "Direction",
+                  "description": "desc puts the highest value first; asc the lowest.",
+                  "enum": ["desc", "asc"]
+                }
+              }
+            }
+          }
+        },
+        "filter": {
+          "title": "Filter",
+          "description": "Exactly one of tag or meta.",
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "maxProperties": 1,
+          "properties": {
+            "tag": {
+              "title": "Tag filter",
+              "description": "Holds recordings by one of their tags: equals (the recording has exactly that tag) or prefix (it has some tag starting with it, such as mode:).",
+              "type": "object",
+              "additionalProperties": false,
+              "minProperties": 1,
+              "maxProperties": 1,
+              "properties": {
+                "equals": {
+                  "title": "Tag equals",
+                  "description": "A tag the recording must carry.",
+                  "$ref": "#/$defs/tag"
+                },
+                "prefix": {
+                  "title": "Tag prefix",
+                  "description": "A prefix some tag of the recording must start with.",
+                  "$ref": "#/$defs/tag"
+                }
+              }
+            },
+            "meta": {
+              "title": "Metadata filter",
+              "description": "Compares one value in the recording's metadata. A recording where the path is missing fails the filter, except for exists with value false.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["path", "op", "value"],
+              "properties": {
+                "path": {
+                  "title": "Metadata path",
+                  "description": "Dot path into the metadata, for example players or region.code.",
+                  "$ref": "#/$defs/path"
+                },
+                "op": {
+                  "title": "Operator",
+                  "description": "eq and ne compare a string, number or boolean. gt, gte, lt and lte compare numbers only. in matches any of a list of values. exists tests whether the path is present.",
+                  "enum": ["eq", "ne", "gt", "gte", "lt", "lte", "in", "exists"]
+                },
+                "value": {
+                  "title": "Value",
+                  "description": "A string, number or boolean for eq and ne; a number for gt, gte, lt and lte; a list of 1 to 64 such values for in; true or false for exists."
+                }
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "op": {
+                        "enum": ["eq", "ne"]
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "value": {
+                        "$ref": "#/$defs/scalar"
+                      }
+                    }
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "op": {
+                        "enum": ["gt", "gte", "lt", "lte"]
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "value": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "op": {
+                        "const": "in"
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "value": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 64,
+                        "items": {
+                          "$ref": "#/$defs/scalar"
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "op": {
+                        "const": "exists"
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "value": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  "draft": {
+    "document": {
+      "lists": []
+    },
+    "revision": 1,
+    "base_version": 1,
+    "updated_by": "seed",
+    "updated_by_name": "seed",
+    "updated_at": "2026-09-01T00:00:00Z",
+    "saves": []
+  },
+  "versions": [
+    {
+      "version": 1,
+      "schema_version": 1,
+      "message": "Seeded empty",
+      "created_by": "seed",
+      "created_by_name": "seed",
+      "created_at": "2026-09-01T00:00:00Z",
+      "sha256": "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+      "document": {
+        "lists": []
+      }
+    }
+  ]
+}

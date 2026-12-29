@@ -1,0 +1,31 @@
+{
+  "schema": {
+    "type": "object",
+    "title": "Kick-Flight player extension fields",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+      "pending_gear": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kicker_id",
+          "gear_id"
+        ],
+        "description": "A gear roll the player has not yet equipped or discarded. gear_id 0 means none is pending.",
+        "properties": {
+          "kicker_id": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "gear_id": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "description": "The per-player state Kick-Flight keeps in ext that otomo does not model: a pending gear roll. The decks, costume gears and active deck are the player's loadout (session.loadout).",
+    "additionalProperties": false
+  },
+  "indexes": []
+}

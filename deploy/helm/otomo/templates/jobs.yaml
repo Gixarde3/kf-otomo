@@ -1,0 +1,110 @@
+{{- /*
+Hooks. Migrations run before every install and upgrade (as up.sh runs each *-migrate before the
+services start), always on a direct connection to Postgres, never through a pooler: a migration
+may need a session (CREATE INDEX CONCURRENTLY, goose's own bookkeeping). Then, after the services
+are up, admin-auth's bootstrap-root, as up.sh does.
+
+The previous release's pods keep running on the migrated schema during an upgrade, which is what
+the expand-then-contract rule in docs/reference/compatibility.md guarantees is safe.
+*/ -}}
+{{- $root := . -}}
+{{- $db := .Values.database -}}
+{{- range $name, $svc := .Values.services }}
+{{- $ctx := dict "root" $root "name" $name "svc" $svc }}
+{{- if include "otomo.enabled" $ctx }}
+{{- range $svc.databases }}
+{{- if .migrate }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}-migrate
+  labels:
+    {{- include "otomo.labels" (dict "root" $root "name" (printf "%s-migrate" $name)) | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 900
+  template:
+    metadata:
+      labels:
+        {{- include "otomo.selector" (dict "root" $root "name" (printf "%s-migrate" $name)) | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with $root.Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml $root.Values.podDefaults.podSecurityContext | nindent 8 }}
+      containers:
+        - name: migrate
+          image: {{ include "otomo.image" $ctx }}
+          imagePullPolicy: {{ $root.Values.global.imagePullPolicy }}
+          args: ["migrate"]
+          env:
+            {{- include "otomo.secretEnv" (dict "root" $root "name" .passwordKey "key" .passwordKey) | trim | nindent 12 }}
+            - name: {{ .urlVar }}
+              value: {{ include "otomo.dbUrl" (dict "root" $root "db" . "host" $db.host "port" $db.port) | quote }}
+          securityContext:
+            {{- toYaml $root.Values.podDefaults.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml $root.Values.podDefaults.resources | nindent 12 }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- $aa := index .Values.services "admin-auth" }}
+{{- $actx := dict "root" $root "name" "admin-auth" "svc" $aa }}
+{{- if and .Values.bootstrapRoot (include "otomo.enabled" $actx) }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: admin-auth-bootstrap-root
+  labels:
+    {{- include "otomo.labels" (dict "root" $root "name" "admin-auth-bootstrap-root") | nindent 4 }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 600
+  template:
+    metadata:
+      labels:
+        {{- include "otomo.selector" (dict "root" $root "name" "admin-auth-bootstrap-root") | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with $root.Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml $root.Values.podDefaults.podSecurityContext | nindent 8 }}
+      initContainers:
+        {{- include "otomo.keyInit" $actx | trim | nindent 8 }}
+      containers:
+        - name: bootstrap-root
+          image: {{ include "otomo.image" $actx }}
+          imagePullPolicy: {{ $root.Values.global.imagePullPolicy }}
+          args: ["bootstrap-root"]
+          env:
+            {{- include "otomo.env" $actx | trim | nindent 12 }}
+          securityContext:
+            {{- toYaml $root.Values.podDefaults.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml $root.Values.podDefaults.resources | nindent 12 }}
+          volumeMounts:
+            {{- include "otomo.mounts" $actx | trim | nindent 12 }}
+      volumes:
+        {{- include "otomo.volumes" $actx | trim | nindent 8 }}
+{{- end }}

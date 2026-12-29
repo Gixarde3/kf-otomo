@@ -1,0 +1,514 @@
+# The staff player routes. The admin website is built against this file, so
+# a shape changes here and in services/session/internal/api/admin.go in one commit;
+# TestOpenAPIListsTheStaffPlayerRoutes fails when a route is missing.
+openapi: 3.1.0
+info:
+  title: Session staff player API
+  version: 1.0.0
+  description: >-
+    Reached through gateway_dev with a staff token. Viewer may read; live_ops may
+    disband. Errors use the COM-5 envelope, {"error":{"code","message","request_id"}}.
+    Nothing here carries a token, a ticket or an address.
+servers:
+  - url: /api/admin/session
+security:
+  - staffToken: []
+paths:
+  /players:
+    get:
+      summary: Search and list players, ordered by name
+      description: >-
+        Presence is filtered after the read, so a page with status set can be short, or
+        empty with a next_cursor. Keep following next_cursor until it is null.
+      parameters:
+        - name: q
+          in: query
+          description: A player id, Name#1234, or the start of a name. Empty lists everyone.
+          schema: { type: string }
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/Status' }
+        - { $ref: '#/components/parameters/Cursor' }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+      responses:
+        '200':
+          description: One page.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlayerPage' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+  /players/{id}:
+    get:
+      summary: One player's session
+      parameters:
+        - { $ref: '#/components/parameters/PlayerID' }
+      responses:
+        '200':
+          description: The player.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlayerDetail' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '404':
+          description: player_not_found
+  /players/{id}/timeline:
+    get:
+      summary: What happened to a player lately, newest first
+      description: >-
+        Read from the player's event stream, so it holds at most 100 events and is empty
+        ten minutes after the last one.
+      parameters:
+        - { $ref: '#/components/parameters/PlayerID' }
+        - { $ref: '#/components/parameters/Cursor' }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        '200':
+          description: One page.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TimelinePage' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+  /parties/{party_id}/disband:
+    post:
+      summary: Force-disband a party
+      description: Needs live_ops. Audited in the same transaction as the delete.
+      parameters:
+        - name: party_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason, expected_member_count]
+              properties:
+                reason: { type: string, minLength: 8, maxLength: 500 }
+                expected_member_count: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: The party is gone.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Disbanded' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '403':
+          description: insufficient_role
+        '404':
+          description: party_not_found
+        '409':
+          description: stale_party, with details.current_member_count
+        '422':
+          description: reason_required, or validation_failed with details.field
+  /players/{id}/age:
+    put:
+      summary: Correct a player's age and consent state
+      description: >-
+        Needs live_ops. Audited in the same transaction (player.age_set). Chat and the economy
+        read the state to apply their configured limits for a minor (design/41 §3). Consent
+        applies to a minor only; consent.by defaults to staff.
+      parameters:
+        - { $ref: '#/components/parameters/PlayerID' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [age_state, reason]
+              properties:
+                age_state: { type: string, enum: [unknown, minor, verified_adult] }
+                consent:
+                  type: object
+                  required: [granted]
+                  properties:
+                    granted: { type: boolean }
+                    by: { type: string, enum: [guardian, platform, staff, game_server] }
+                reason: { type: string, minLength: 8, maxLength: 500 }
+      responses:
+        '200':
+          description: The state as stored.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgeState' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '403':
+          description: insufficient_role
+        '422':
+          description: reason_required
+  /players/{id}/data-requests:
+    post:
+      summary: Ask for a player's data export or erasure
+      description: >-
+        Needs admin. Audited (player.data_export_requested or player.data_erase_requested).
+        Due at once: a staff request has no cool-down. Every service holding the player's data
+        is asked in turn (design/41 §4); the request's steps are the audit of what each did.
+        When the player already has an open request of that kind it is returned with 200.
+      parameters:
+        - { $ref: '#/components/parameters/PlayerID' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, reason]
+              properties:
+                kind: { type: string, enum: [export, erase] }
+                reason: { type: string, minLength: 8, maxLength: 500 }
+      responses:
+        '202':
+          description: Queued.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DataRequest' }
+        '200':
+          description: The player's open request of that kind.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DataRequest' }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+        '403':
+          description: insufficient_role
+        '422':
+          description: reason_required
+        '503':
+          description: data_requests_unavailable
+  /data-requests:
+    get:
+      summary: The export and erasure queue
+      description: Needs viewer. Newest first, without steps.
+      parameters:
+        - name: state
+          in: query
+          schema: { type: string, enum: [queued, running, done, failed, cancelled] }
+        - name: player_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+        - { $ref: '#/components/parameters/Cursor' }
+      responses:
+        '200':
+          description: One page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/DataRequest' }
+                  next_cursor: { type: [string, 'null'] }
+        '400': { $ref: '#/components/responses/ValidationFailed' }
+  /data-requests/{request_id}:
+    get:
+      summary: One request with each service's outcome
+      description: Needs viewer. The steps are the audit record of what each service did.
+      parameters:
+        - { $ref: '#/components/parameters/RequestID' }
+      responses:
+        '200':
+          description: The request.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DataRequest' }
+        '404':
+          description: data_request_not_found
+  /data-requests/{request_id}/bundle:
+    get:
+      summary: Download a finished export
+      description: Needs admin. One JSON document with one section per service.
+      parameters:
+        - { $ref: '#/components/parameters/RequestID' }
+      responses:
+        '200':
+          description: The bundle (Content-Disposition attachment).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExportBundle' }
+        '404':
+          description: data_request_not_found, or bundle_not_available (not finished, expired, or an erasure)
+  /data-requests/{request_id}/cancel:
+    post:
+      summary: Cancel a request nothing has acted on yet
+      description: Needs admin. Audited. Refused once any service has been asked.
+      parameters:
+        - { $ref: '#/components/parameters/RequestID' }
+      responses:
+        '200':
+          description: Cancelled.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DataRequest' }
+        '404':
+          description: data_request_not_found
+        '409':
+          description: data_request_started
+  /data-requests/{request_id}/retry:
+    post:
+      summary: Run a failed request again
+      description: Needs admin. Audited. Its failed steps run again; finished ones do not.
+      parameters:
+        - { $ref: '#/components/parameters/RequestID' }
+      responses:
+        '200':
+          description: Queued again.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DataRequest' }
+        '404':
+          description: data_request_not_found
+        '409':
+          description: data_request_started (the request has not failed)
+components:
+  securitySchemes:
+    staffToken:
+      type: http
+      scheme: bearer
+      description: A staff access token from PHP Admin Auth.
+  parameters:
+    PlayerID:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    RequestID:
+      name: request_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Cursor:
+      name: cursor
+      in: query
+      description: The next_cursor of the previous page. Opaque.
+      schema: { type: string }
+  responses:
+    ValidationFailed:
+      description: validation_failed
+  schemas:
+    AgeState:
+      type: object
+      required: [schema_version, player_id, age_state, consent, restricted, set_by, updated_at]
+      properties:
+        schema_version: { type: integer, const: 1 }
+        player_id: { type: string, format: uuid }
+        age_state: { type: string, enum: [unknown, minor, verified_adult] }
+        consent:
+          type: object
+          required: [granted, by, at]
+          properties:
+            granted: { type: boolean }
+            by: { type: [string, 'null'], enum: [guardian, platform, staff, game_server, null] }
+            at: { type: [string, 'null'], format: date-time }
+        restricted: { type: boolean, description: A minor nobody has consented for. }
+        set_by: { type: [string, 'null'], enum: [player, game_server, staff, null] }
+        updated_at: { type: [string, 'null'], format: date-time }
+    DataRequest:
+      type: object
+      required: [request_id, player_id, kind, origin, state, not_before, created_at, updated_at, finished_at, bundle_available, bundle_expires_at, cancellable]
+      properties:
+        request_id: { type: string, format: uuid }
+        player_id: { type: string, format: uuid }
+        kind: { type: string, enum: [export, erase] }
+        origin: { type: string, enum: [player, staff] }
+        state: { type: string, enum: [queued, running, done, failed, cancelled] }
+        not_before: { type: string, format: date-time, description: The end of the cool-down. }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        finished_at: { type: [string, 'null'], format: date-time }
+        bundle_available: { type: boolean }
+        bundle_expires_at: { type: [string, 'null'], format: date-time }
+        cancellable: { type: boolean }
+        requested_by: { type: string }
+        requested_by_name: { type: string }
+        reason: { type: string }
+        attempts: { type: integer }
+        last_error: { type: string }
+        steps:
+          type: array
+          items:
+            type: object
+            required: [service, state, attempts, finished_at]
+            properties:
+              service: { type: string }
+              state: { type: string, enum: [pending, done, skipped, failed] }
+              attempts: { type: integer }
+              outcome:
+                description: >-
+                  What the service answered: for an erasure, its actions (table, rule
+                  deleted, anonymised or kept, rows, note); for a finished export, only
+                  exported_bytes; for a skipped service, the reason.
+              last_error: { type: string }
+              finished_at: { type: [string, 'null'], format: date-time }
+    ExportBundle:
+      type: object
+      required: [schema_version, request_id, player_id, generated_at, services, not_asked]
+      properties:
+        schema_version: { type: integer, const: 1 }
+        request_id: { type: string, format: uuid }
+        player_id: { type: string, format: uuid }
+        generated_at: { type: string, format: date-time }
+        services:
+          type: object
+          description: One section per service, as that service's export route answers it.
+          additionalProperties: true
+        not_asked:
+          type: array
+          items: { type: string }
+          description: Services this deployment does not run or has no key for.
+    Status:
+      type: string
+      enum: [online, in_menus, in_game, away, offline]
+    PlayerRow:
+      type: object
+      required: [player_id, display_name, discriminator, status, party_id, last_seen_at]
+      properties:
+        player_id: { type: string, format: uuid }
+        display_name: { type: string }
+        discriminator: { type: integer }
+        status: { $ref: '#/components/schemas/Status' }
+        party_id: { type: [string, 'null'], format: uuid }
+        last_seen_at:
+          type: [string, 'null']
+          format: date-time
+          description: The last heartbeat while the player holds a lease; null once they are offline.
+    PlayerPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/PlayerRow' }
+        next_cursor: { type: [string, 'null'] }
+    PartyMember:
+      type: object
+      required: [player_id, display_name, discriminator, status]
+      properties:
+        player_id: { type: string, format: uuid }
+        display_name: { type: string }
+        discriminator: { type: integer }
+        status: { $ref: '#/components/schemas/Status' }
+    PlayerDetail:
+      type: object
+      required: [player_id, display_name, discriminator, created_at, name_changed_at, ext, status, last_seen_at, session_started_at, party, match, client_release, linked_accounts]
+      properties:
+        player_id: { type: string, format: uuid }
+        display_name: { type: string }
+        discriminator: { type: integer }
+        created_at:
+          type: string
+          format: date-time
+          description: When the player's profile was created.
+        name_changed_at:
+          type: [string, 'null']
+          format: date-time
+          description: The last rename. Null for a player who has never renamed.
+        ext:
+          type: object
+          additionalProperties: true
+          description: >-
+            The stored ext object, shaped as GET /me serves it. `{}` when nothing is written.
+        status: { $ref: '#/components/schemas/Status' }
+        last_seen_at: { type: [string, 'null'], format: date-time }
+        session_started_at:
+          type: 'null'
+          description: Reserved. Session records no session start yet.
+        party:
+          type: [object, 'null']
+          required: [id, state, members]
+          properties:
+            id: { type: string, format: uuid }
+            state: { type: string, enum: [forming, launching, in_game, queued, matched] }
+            members:
+              type: array
+              items: { $ref: '#/components/schemas/PartyMember' }
+        match:
+          type: 'null'
+          description: Reserved. Null in M2.
+        client_release:
+          type: 'null'
+          description: Reserved. Session records no client release yet.
+        linked_accounts:
+          type: [array, 'null']
+          description: >-
+            The player's ways to sign in, read from Auth's internal API with auth_session.key
+            (design/21 §9), oldest first. Null when Auth could not be asked within
+            SESSION_AUTH_TIMEOUT or Session has no key for it: the page shows "unavailable",
+            not "none". An empty list means nothing is linked. Never carries a credential or a
+            stored hash.
+          items: { $ref: '#/components/schemas/LinkedAccount' }
+        age:
+          description: >-
+            The player's age and consent state (design/41 §3), which chat and the economy read.
+            Correct it with PUT /players/{id}/age. Null only when this Session has no age store.
+          oneOf:
+            - $ref: '#/components/schemas/AgeState'
+            - type: 'null'
+    LinkedAccount:
+      type: object
+      required: [method, linked_at, last_login_at, display_hint]
+      properties:
+        method:
+          type: string
+          description: device, steam, google, or a configured OAuth provider's name.
+        linked_at: { type: string, format: date-time }
+        last_login_at:
+          type: [string, 'null']
+          format: date-time
+          description: The last sign-in with this method. Null if it has not signed in since it was linked.
+        display_hint:
+          type: [string, 'null']
+          description: >-
+            A label safe to show staff: the SteamID for Steam, the last four characters of the
+            Google id for Google. Null for a device, whose stored value is an HMAC.
+    TimelineEvent:
+      type: object
+      required: [at, kind, detail]
+      properties:
+        at: { type: string, format: date-time }
+        kind:
+          type: string
+          enum: [signed_in, presence_changed, party_joined, party_left, party_disbanded, queued, matched, match_started, match_ended, disconnected, rejoined, loadout_changed]
+        detail:
+          type: object
+          additionalProperties: false
+          properties:
+            party_id: { type: string }
+            match_id: { type: string }
+            status: { type: string }
+            reason: { type: string }
+    TimelinePage:
+      type: object
+      required: [events, next_cursor]
+      properties:
+        events:
+          type: array
+          items: { $ref: '#/components/schemas/TimelineEvent' }
+        next_cursor: { type: [string, 'null'] }
+    Disbanded:
+      type: object
+      required: [party_id, disbanded_at, members, audit_id]
+      properties:
+        party_id: { type: string, format: uuid }
+        disbanded_at: { type: string, format: date-time }
+        members:
+          type: array
+          items:
+            type: object
+            required: [player_id, display_name, discriminator]
+            properties:
+              player_id: { type: string, format: uuid }
+              display_name: { type: string }
+              discriminator: { type: integer }
+        audit_id:
+          type: string
+          description: The audit row; GET /audit shows it.
