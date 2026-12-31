@@ -1576,6 +1576,44 @@
           "class": "badge.6011203"
         }
       ]
+    },
+    {
+      "id": "mission.festival.xmas2026.play",
+      "term": {
+        "kind": "window",
+        "start": "2026-12-30T00:00:00Z",
+        "end": "2027-01-20T15:00:00Z"
+      },
+      "steps": [
+        {
+          "class": "mission.festival.xmas2026.play.3",
+          "target": 3
+        },
+        {
+          "class": "mission.festival.xmas2026.play.10",
+          "target": 10
+        }
+      ],
+      "counter": "festival.play"
+    },
+    {
+      "id": "mission.festival.xmas2026.win",
+      "term": {
+        "kind": "window",
+        "start": "2026-12-30T00:00:00Z",
+        "end": "2027-01-20T15:00:00Z"
+      },
+      "steps": [
+        {
+          "class": "mission.festival.xmas2026.win.1",
+          "target": 1
+        },
+        {
+          "class": "mission.festival.xmas2026.win.5",
+          "target": 5
+        }
+      ],
+      "counter": "festival.win"
     }
   ]
 }

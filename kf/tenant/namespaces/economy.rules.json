@@ -2833,6 +2833,34 @@
         "currency": "jetcoin"
       }
     ],
+    "mission.festival.xmas2026.play.3": [
+      {
+        "amount": 300,
+        "currency": "jetcoin"
+      }
+    ],
+    "mission.festival.xmas2026.play.10": [
+      {
+        "amount": 1000,
+        "currency": "jetcoin"
+      }
+    ],
+    "mission.festival.xmas2026.win.1": [
+      {
+        "amount": 200,
+        "currency": "jetcoin"
+      },
+      {
+        "amount": 1,
+        "currency": "kicker_ticket"
+      }
+    ],
+    "mission.festival.xmas2026.win.5": [
+      {
+        "amount": 1000,
+        "currency": "jetcoin"
+      }
+    ],
     "starter.stamps": [
       {
         "item": "stamp:6051001",
