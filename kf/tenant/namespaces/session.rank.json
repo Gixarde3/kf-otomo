@@ -82,12 +82,12 @@
     "regular_loss": -20
   },
   "tier_outcomes": {
-    "rank_1": { "win": 150, "loss": -20, "regular_win": 150, "regular_loss": -20 },
-    "rank_2": { "win": 130, "loss": -25, "regular_win": 130, "regular_loss": -25 },
-    "rank_3": { "win": 110, "loss": -30, "regular_win": 110, "regular_loss": -30 },
-    "rank_4": { "win": 90, "loss": -35, "regular_win": 90, "regular_loss": -35 },
-    "rank_5": { "win": 70, "loss": -40, "regular_win": 70, "regular_loss": -40 },
-    "rank_6": { "win": 50, "loss": -45, "regular_win": 50, "regular_loss": -45 },
+    "rank_1": { "win": 300, "loss": -20, "regular_win": 300, "regular_loss": -20 },
+    "rank_2": { "win": 260, "loss": -25, "regular_win": 260, "regular_loss": -25 },
+    "rank_3": { "win": 220, "loss": -30, "regular_win": 220, "regular_loss": -30 },
+    "rank_4": { "win": 180, "loss": -35, "regular_win": 180, "regular_loss": -35 },
+    "rank_5": { "win": 140, "loss": -40, "regular_win": 140, "regular_loss": -40 },
+    "rank_6": { "win": 100, "loss": -45, "regular_win": 100, "regular_loss": -45 },
     "rank_7": { "win": 50, "loss": -50, "regular_win": 50, "regular_loss": -50 },
     "rank_8": { "win": 45, "loss": -55, "regular_win": 45, "regular_loss": -55 },
     "rank_9": { "win": 40, "loss": -60, "regular_win": 40, "regular_loss": -60 },

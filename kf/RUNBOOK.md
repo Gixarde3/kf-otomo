@@ -81,10 +81,10 @@ Copies five keys to `/opt/kickflight/.local/otomo-keys` and adds two lines to `/
 is kept beside it). The running server ignores both.
 
 For the Christmas festival, also set `KF_FESTIVAL_ENABLED=true` in that `.env`. Its dates are in
-`config/festival_settings.json`; as shipped it ends on 7 January 2027, 00:00 Japan time.
+`config/festival_settings.json`; as shipped it ends on 10 January 2027, 00:00 Japan time.
 
 The festival missions are the tracks `mission.festival.xmas2026.play` and `mission.festival.xmas2026.win` in
-`economy.tasks.json`; their window closes with the results (21 January 2027, 00:00 Japan time). Publish these files **before**
+`economy.tasks.json`; their window closes on 21 January 2027, 00:00 Japan time (the results stay up until 24 January). Publish these files **before**
 setting `missions_enabled` to `true` in `festival_settings.json`: economy refuses a counter that no track names
 (422 `unknown_counter`), Kick-Flight does not send it again, and that progress is lost. Other counters are not affected.
 
