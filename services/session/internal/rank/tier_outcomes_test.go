@@ -43,12 +43,12 @@ func TestKickFlightPointsByRank(t *testing.T) {
 		afterWin, afterLoss       int
 		afterRegWin, afterRegLoss int
 	}{
-		{"rank_1", 200, 150, -20, 350, 200, 350, 200},
-		{"rank_2", 500, 130, -25, 630, 475, 630, 475},
-		{"rank_3", 900, 110, -30, 1010, 870, 1010, 870},
-		{"rank_4", 1400, 90, -35, 1490, 1365, 1490, 1365},
-		{"rank_5", 1900, 70, -40, 1970, 1860, 1970, 1860},
-		{"rank_6", 2400, 50, -45, 2450, 2355, 2450, 2355},
+		{"rank_1", 200, 300, -20, 500, 200, 500, 200},
+		{"rank_2", 500, 260, -25, 760, 475, 760, 475},
+		{"rank_3", 900, 220, -30, 1120, 870, 1120, 870},
+		{"rank_4", 1400, 180, -35, 1580, 1365, 1580, 1365},
+		{"rank_5", 1900, 140, -40, 2040, 1860, 2040, 1860},
+		{"rank_6", 2400, 100, -45, 2500, 2355, 2500, 2355},
 		// S is a protected step, and the outcome limit stops regular matches there.
 		{"rank_7", 2900, 50, -50, 2950, 2900, 2900, 2900},
 		{"rank_8", 3400, 45, -55, 3445, 3345, 3400, 3400},
@@ -89,11 +89,11 @@ func TestKickFlightBoundaries(t *testing.T) {
 		outcome string
 		want    int
 	}{
-		{499, "win", 649},          // rank_1 up into rank_2
+		{499, "win", 799},          // rank_1 up into rank_2
 		{510, "loss", 485},         // rank_2 down into rank_1
-		{899, "regular_win", 1029}, // rank_2 up into rank_3
+		{899, "regular_win", 1159}, // rank_2 up into rank_3
 		{910, "regular_loss", 880}, // rank_3 down into rank_2
-		{2890, "win", 2940},        // into S
+		{2890, "win", 2990},        // into S
 		{2890, "regular_win", 2900},
 		{3410, "loss", 3355}, // S+1 down into S
 		{2910, "loss", 2900}, // S is protected
